@@ -47,3 +47,17 @@ app.*.map.json
 # Fitify — local-only / non-essential (not pushed)
 Screenshots/
 **/build/
+.vscode/
+
+# Python / ML — local env + generated artifacts (heavy, regenerable)
+# (Shadow Trainer overlay videos + dashboards land in results/)
+.venv312/
+.venv/
+__pycache__/
+results/
+checkpoints/
+data/landmarks.npz
+archive/
+
+# Fitify secrets
+assets/.env
