@@ -3,12 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../data/services/firestore_service.dart';
 import '../providers/theme_provider.dart';
 import '../providers/units_controller.dart';
 import '../widgets/app_widgets.dart';
 import 'info_screens.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
-import '../../onboarding/screens/welcome_screen.dart';
 import 'edit_preferences_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -104,12 +104,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 24),
             Center(
               child: TextButton(
-                onPressed: () {
-                  context.read<OnboardingProvider>().clearProfile();
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-                    (route) => false,
-                  );
+                onPressed: () async {
+                  await FirestoreService().signOut();
+                  if (context.mounted) {
+                    context.read<OnboardingProvider>().clearProfile();
+                    Navigator.of(context).popUntil((route) => route.isFirst);
+                  }
                 },
                 child: Text('Sign Out',
                     style: AppTextStyles.label.copyWith(color: AppColors.danger)),

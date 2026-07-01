@@ -15,81 +15,72 @@ class EditPreferencesScreen extends StatefulWidget {
 }
 
 class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
-  late TextEditingController _nameController;
-  late TextEditingController _heightController;
-  late TextEditingController _currentWeightController;
-  late TextEditingController _targetWeightController;
+  late TextEditingController _nameCtrl;
+  late TextEditingController _heightCtrl;
+  late TextEditingController _currentWeightCtrl;
+  late TextEditingController _targetWeightCtrl;
 
   Gender? _gender;
   BodyShape? _bodyShape;
   DesiredShape? _desiredShape;
   WorkoutRecency? _recency;
   WorkoutIntensity? _intensity;
-
   final List<FitnessGoal> _goals = [];
   final List<Activity> _activities = [];
 
   @override
   void initState() {
     super.initState();
-    final profile = context.read<OnboardingProvider>().profile;
-    _nameController = TextEditingController(text: profile.name ?? '');
-    _heightController = TextEditingController(text: profile.heightCm?.toString() ?? '');
-    _currentWeightController = TextEditingController(text: profile.currentWeightKg?.toString() ?? '');
-    _targetWeightController = TextEditingController(text: profile.targetWeightKg?.toString() ?? '');
-
-    _gender = profile.gender;
-    _bodyShape = profile.currentBodyShape;
-    _desiredShape = profile.desiredBodyShape;
-    _recency = profile.lastWorkout;
-    _intensity = profile.intensity;
-
-    _goals.addAll(profile.goals);
-    _activities.addAll(profile.activities);
+    final p = context.read<OnboardingProvider>().profile;
+    _nameCtrl = TextEditingController(text: p.name ?? '');
+    _heightCtrl = TextEditingController(text: p.heightCm?.toString() ?? '');
+    _currentWeightCtrl = TextEditingController(text: p.currentWeightKg?.toString() ?? '');
+    _targetWeightCtrl = TextEditingController(text: p.targetWeightKg?.toString() ?? '');
+    _gender = p.gender;
+    _bodyShape = p.currentBodyShape;
+    _desiredShape = p.desiredBodyShape;
+    _recency = p.lastWorkout;
+    _intensity = p.intensity;
+    _goals.addAll(p.goals);
+    _activities.addAll(p.activities);
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _heightController.dispose();
-    _currentWeightController.dispose();
-    _targetWeightController.dispose();
+    _nameCtrl.dispose();
+    _heightCtrl.dispose();
+    _currentWeightCtrl.dispose();
+    _targetWeightCtrl.dispose();
     super.dispose();
   }
 
-  void _save(BuildContext context) {
-    final name = _nameController.text.trim();
-    final height = int.tryParse(_heightController.text);
-    final currentWeight = int.tryParse(_currentWeightController.text);
-    final targetWeight = int.tryParse(_targetWeightController.text);
-
+  void _save() {
+    final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your name.')),
+        const SnackBar(content: Text('Please enter your name.'),
+            behavior: SnackBarBehavior.floating),
       );
       return;
     }
-
     final onb = context.read<OnboardingProvider>();
-    final updatedProfile = onb.profile.copyWith(
+    onb.updateProfile(onb.profile.copyWith(
       name: name,
       gender: _gender,
       currentBodyShape: _bodyShape,
       desiredBodyShape: _desiredShape,
-      heightCm: height,
-      currentWeightKg: currentWeight,
-      targetWeightKg: targetWeight,
+      heightCm: int.tryParse(_heightCtrl.text),
+      currentWeightKg: int.tryParse(_currentWeightCtrl.text),
+      targetWeightKg: int.tryParse(_targetWeightCtrl.text),
       lastWorkout: _recency,
       intensity: _intensity,
       goals: _goals,
       activities: _activities,
-    );
-
-    onb.updateProfile(updatedProfile);
-    onb.finish(); // Save to SharedPreferences
-
+    ));
+    onb.finish();
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Preferences saved successfully!')),
+      const SnackBar(content: Text('Preferences saved.'),
+          behavior: SnackBarBehavior.floating),
     );
     Navigator.of(context).pop();
   }
@@ -98,122 +89,266 @@ class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_ios_new_rounded, color: AppColors.textPrimary),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text('Edit Preferences', style: AppTextStyles.heading.copyWith(fontSize: 22)),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.check_rounded, color: AppColors.accent, size: 28),
-            onPressed: () => _save(context),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
       body: SafeArea(
+        bottom: false,
         child: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 60),
           children: [
-            _sectionHeader('Profile Info'),
-            DarkCard(
-              child: _buildTextField(
-                label: 'Name',
-                controller: _nameController,
-                keyboardType: TextInputType.text,
-              ),
+            // Header
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: () => Navigator.of(context).pop(),
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.arrow_back_ios_new_rounded,
+                        size: 16, color: AppColors.textSecondary),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text('Edit Preferences',
+                      style: AppTextStyles.heading),
+                ),
+                GestureDetector(
+                  onTap: _save,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: AppColors.accent,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text('Save',
+                        style: AppTextStyles.label.copyWith(
+                            color: Colors.white, fontSize: 14)),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            _DropdownPreferenceCard(
-              label: 'Gender',
-              summary: _gender?.label ?? 'Not set',
-              icon: _gender?.icon ?? Icons.person_outline_rounded,
-              child: _buildGenderChips(),
-            ),
-            const SizedBox(height: 24),
-            _sectionHeader('Body & Metrics'),
+            const SizedBox(height: 28),
+
+            // ── PROFILE INFO ──────────────────────────────────────────────
+            _SectionHeader('Profile Info'),
             DarkCard(
+              padding: EdgeInsets.zero,
               child: Column(
                 children: [
-                  _buildTextField(
-                    label: 'Height (cm)',
-                    controller: _heightController,
-                    keyboardType: TextInputType.number,
-                    suffixText: 'cm',
+                  _AppField(
+                    label: 'Full name',
+                    controller: _nameCtrl,
+                    keyboardType: TextInputType.text,
+                    icon: Icons.person_outline_rounded,
                   ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    label: 'Current Weight (kg)',
-                    controller: _currentWeightController,
-                    keyboardType: TextInputType.number,
-                    suffixText: 'kg',
+                  _divider(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Gender',
+                            style: AppTextStyles.caption.copyWith(
+                                color: AppColors.textTertiary, fontSize: 11)),
+                        const SizedBox(height: 10),
+                        _ChipRow<Gender>(
+                          values: Gender.values,
+                          selected: _gender,
+                          label: (g) => g.label,
+                          onTap: (g) => setState(() => _gender = g),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                  _buildTextField(
-                    label: 'Target Weight (kg)',
-                    controller: _targetWeightController,
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // ── BODY & METRICS ────────────────────────────────────────────
+            _SectionHeader('Body & Metrics'),
+            DarkCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  _AppField(
+                    label: 'Height',
+                    controller: _heightCtrl,
                     keyboardType: TextInputType.number,
-                    suffixText: 'kg',
+                    icon: Icons.straighten_rounded,
+                    suffix: 'cm',
+                  ),
+                  _divider(),
+                  _AppField(
+                    label: 'Current weight',
+                    controller: _currentWeightCtrl,
+                    keyboardType: TextInputType.number,
+                    icon: Icons.monitor_weight_outlined,
+                    suffix: 'kg',
+                  ),
+                  _divider(),
+                  _AppField(
+                    label: 'Target weight',
+                    controller: _targetWeightCtrl,
+                    keyboardType: TextInputType.number,
+                    icon: Icons.flag_outlined,
+                    suffix: 'kg',
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 16),
-            _DropdownPreferenceCard(
-              label: 'Current Body Shape',
-              summary: _bodyShape?.label ?? 'Not set',
-              icon: _bodyShape?.icon ?? Icons.accessibility_new_rounded,
-              child: _buildBodyShapeChips(),
+            _ExpandableCard(
+              label: 'Current body shape',
+              value: _bodyShape?.label ?? 'Not set',
+              icon: Icons.accessibility_new_rounded,
+              child: _ChipRow<BodyShape>(
+                values: BodyShape.values,
+                selected: _bodyShape,
+                label: (b) => b.label,
+                onTap: (b) => setState(() => _bodyShape = b),
+              ),
             ),
-            const SizedBox(height: 16),
-            _DropdownPreferenceCard(
-              label: 'Desired Body Shape',
-              summary: _desiredShape?.label ?? 'Not set',
-              icon: _desiredShape?.icon ?? Icons.star_outline_rounded,
-              child: _buildDesiredShapeChips(),
-            ),
-            const SizedBox(height: 24),
-            _sectionHeader('Workout Details'),
-            _DropdownPreferenceCard(
-              label: 'Last Workout Recency',
-              summary: _recency?.label ?? 'Not set',
-              icon: _recency?.icon ?? Icons.calendar_month_rounded,
-              child: _buildRecencyChips(),
-            ),
-            const SizedBox(height: 16),
-            _DropdownPreferenceCard(
-              label: 'Workout Intensity',
-              summary: _intensity?.label ?? 'Not set',
-              icon: _intensity?.icon ?? Icons.bolt_rounded,
-              child: _buildIntensityOptions(),
+            const SizedBox(height: 12),
+            _ExpandableCard(
+              label: 'Desired body shape',
+              value: _desiredShape?.label ?? 'Not set',
+              icon: Icons.star_outline_rounded,
+              child: _ChipRow<DesiredShape>(
+                values: DesiredShape.values,
+                selected: _desiredShape,
+                label: (d) => d.label,
+                onTap: (d) => setState(() => _desiredShape = d),
+              ),
             ),
             const SizedBox(height: 24),
-            _sectionHeader('Goals & Target Areas'),
-            _DropdownPreferenceCard(
-              label: 'Goals',
-              summary: _goals.isEmpty ? 'None selected' : _goals.map((g) => g.label).join(', '),
+
+            // ── WORKOUT DETAILS ───────────────────────────────────────────
+            _SectionHeader('Workout Details'),
+            _ExpandableCard(
+              label: 'Last workout recency',
+              value: _recency?.label ?? 'Not set',
+              icon: Icons.calendar_month_rounded,
+              child: _ChipRow<WorkoutRecency>(
+                values: WorkoutRecency.values,
+                selected: _recency,
+                label: (r) => r.label,
+                onTap: (r) => setState(() => _recency = r),
+              ),
+            ),
+            const SizedBox(height: 12),
+            _ExpandableCard(
+              label: 'Workout intensity',
+              value: _intensity?.label ?? 'Not set',
+              icon: Icons.bolt_rounded,
+              child: Column(
+                children: [
+                  for (final wi in WorkoutIntensity.values) ...[
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _intensity = wi),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Row(
+                          children: [
+                            Icon(wi.icon,
+                                size: 18,
+                                color: _intensity == wi
+                                    ? AppColors.accent
+                                    : AppColors.textTertiary),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(wi.label,
+                                      style: AppTextStyles.label.copyWith(
+                                        fontSize: 14,
+                                        color: _intensity == wi
+                                            ? AppColors.textPrimary
+                                            : AppColors.textSecondary,
+                                      )),
+                                  Text(wi.subtitle,
+                                      style: AppTextStyles.caption.copyWith(
+                                          color: AppColors.textTertiary,
+                                          fontSize: 11)),
+                                ],
+                              ),
+                            ),
+                            if (_intensity == wi)
+                              Icon(Icons.check_circle_rounded,
+                                  color: AppColors.accent, size: 18),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (wi != WorkoutIntensity.values.last)
+                      Divider(
+                          color: AppColors.border.withValues(alpha: 0.4),
+                          height: 1),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+
+            // ── GOALS & ACTIVITIES ────────────────────────────────────────
+            _SectionHeader('Goals & Activities'),
+            _ExpandableCard(
+              label: 'Fitness goals',
+              value: _goals.isEmpty
+                  ? 'None selected'
+                  : _goals.map((g) => g.label).join(', '),
               icon: Icons.auto_awesome_rounded,
-              child: _buildGoalChips(),
+              child: _MultiChipRow<FitnessGoal>(
+                values: FitnessGoal.values,
+                selected: _goals,
+                label: (g) => g.label,
+                onToggle: (g) => setState(() {
+                  _goals.contains(g) ? _goals.remove(g) : _goals.add(g);
+                }),
+              ),
             ),
-            const SizedBox(height: 24),
-            _sectionHeader('Favorite Activities'),
-            _DropdownPreferenceCard(
-              label: 'Favorite Activities',
-              summary: _activities.isEmpty ? 'None selected' : _activities.map((a) => a.label).join(', '),
+            const SizedBox(height: 12),
+            _ExpandableCard(
+              label: 'Favourite activities',
+              value: _activities.isEmpty
+                  ? 'None selected'
+                  : _activities.map((a) => a.label).join(', '),
               icon: Icons.fitness_center_rounded,
-              child: _buildActivityChips(),
+              child: _MultiChipRow<Activity>(
+                values: Activity.values,
+                selected: _activities,
+                label: (a) => a.label,
+                onToggle: (a) => setState(() {
+                  _activities.contains(a)
+                      ? _activities.remove(a)
+                      : _activities.add(a);
+                }),
+              ),
             ),
-            const SizedBox(height: 40),
           ],
         ),
       ),
     );
   }
 
-  Widget _sectionHeader(String title) {
+  Widget _divider() =>
+      Divider(height: 1, color: AppColors.border.withValues(alpha: 0.5));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 10),
       child: Text(
@@ -227,344 +362,252 @@ class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
       ),
     );
   }
+}
 
-  Widget _buildTextField({
-    required String label,
-    required TextEditingController controller,
-    required TextInputType keyboardType,
-    String? suffixText,
-  }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      textCapitalization: keyboardType == TextInputType.text ? TextCapitalization.words : TextCapitalization.none,
-      cursorColor: AppColors.accent,
-      style: AppTextStyles.body.copyWith(color: AppColors.textPrimary),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        suffixText: suffixText,
-        suffixStyle: TextStyle(color: AppColors.textTertiary, fontSize: 12),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.accent, width: 1.5),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.surfaceHighlight),
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      ),
-    );
-  }
+class _AppField extends StatelessWidget {
+  const _AppField({
+    required this.label,
+    required this.controller,
+    required this.keyboardType,
+    required this.icon,
+    this.suffix,
+  });
+  final String label;
+  final TextEditingController controller;
+  final TextInputType keyboardType;
+  final IconData icon;
+  final String? suffix;
 
-  Widget _buildGenderChips() {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final g in Gender.values)
-          FilterChip(
-            label: Text(
-              g.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: _gender == g ? Colors.white : AppColors.textSecondary,
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: AppColors.textTertiary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              keyboardType: keyboardType,
+              textCapitalization: keyboardType == TextInputType.text
+                  ? TextCapitalization.words
+                  : TextCapitalization.none,
+              cursorColor: AppColors.accent,
+              style: AppTextStyles.body
+                  .copyWith(color: AppColors.textPrimary, fontSize: 15),
+              decoration: InputDecoration(
+                labelText: label,
+                labelStyle: AppTextStyles.caption
+                    .copyWith(color: AppColors.textTertiary, fontSize: 12),
+                suffixText: suffix,
+                suffixStyle: AppTextStyles.caption
+                    .copyWith(color: AppColors.textTertiary),
+                border: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
-            selected: _gender == g,
-            selectedColor: AppColors.accent,
-            backgroundColor: AppColors.surfaceHighlight,
-            checkmarkColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(color: Colors.transparent),
-            ),
-            onSelected: (bool selected) {
-              if (selected) {
-                setState(() => _gender = g);
-              }
-            },
           ),
-      ],
-    );
-  }
-
-  Widget _buildBodyShapeChips() {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final bs in BodyShape.values)
-          FilterChip(
-            label: Text(
-              bs.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: _bodyShape == bs ? Colors.white : AppColors.textSecondary,
-              ),
-            ),
-            selected: _bodyShape == bs,
-            selectedColor: AppColors.accent,
-            backgroundColor: AppColors.surfaceHighlight,
-            checkmarkColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(color: Colors.transparent),
-            ),
-            onSelected: (bool selected) {
-              if (selected) {
-                setState(() => _bodyShape = bs);
-              }
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _buildDesiredShapeChips() {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final ds in DesiredShape.values)
-          FilterChip(
-            label: Text(
-              ds.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: _desiredShape == ds ? Colors.white : AppColors.textSecondary,
-              ),
-            ),
-            selected: _desiredShape == ds,
-            selectedColor: AppColors.accent,
-            backgroundColor: AppColors.surfaceHighlight,
-            checkmarkColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(color: Colors.transparent),
-            ),
-            onSelected: (bool selected) {
-              if (selected) {
-                setState(() => _desiredShape = ds);
-              }
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _buildRecencyChips() {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final wr in WorkoutRecency.values)
-          FilterChip(
-            label: Text(
-              wr.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: _recency == wr ? Colors.white : AppColors.textSecondary,
-              ),
-            ),
-            selected: _recency == wr,
-            selectedColor: AppColors.accent,
-            backgroundColor: AppColors.surfaceHighlight,
-            checkmarkColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(color: Colors.transparent),
-            ),
-            onSelected: (bool selected) {
-              if (selected) {
-                setState(() => _recency = wr);
-              }
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _buildIntensityOptions() {
-    return Column(
-      children: [
-        for (final wi in WorkoutIntensity.values) ...[
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              wi.icon,
-              color: _intensity == wi ? AppColors.accent : AppColors.textSecondary,
-              size: 20,
-            ),
-            title: Text(
-              wi.label,
-              style: AppTextStyles.label.copyWith(
-                fontSize: 13.5,
-                color: _intensity == wi ? AppColors.textPrimary : AppColors.textSecondary,
-              ),
-            ),
-            subtitle: Text(
-              wi.subtitle,
-              style: AppTextStyles.caption.copyWith(fontSize: 11, color: AppColors.textTertiary),
-            ),
-            trailing: _intensity == wi ? Icon(Icons.check_rounded, color: AppColors.accent, size: 20) : null,
-            onTap: () => setState(() => _intensity = wi),
-          ),
-          if (wi != WorkoutIntensity.values.last)
-            Divider(color: AppColors.border.withValues(alpha: 0.5), height: 1),
         ],
-      ],
-    );
-  }
-
-  Widget _buildGoalChips() {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final goal in FitnessGoal.values)
-          FilterChip(
-            label: Text(
-              goal.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: _goals.contains(goal) ? Colors.white : AppColors.textSecondary,
-              ),
-            ),
-            selected: _goals.contains(goal),
-            selectedColor: AppColors.accent,
-            backgroundColor: AppColors.surfaceHighlight,
-            checkmarkColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(color: Colors.transparent),
-            ),
-            onSelected: (bool selected) {
-              setState(() {
-                if (selected) {
-                  _goals.add(goal);
-                } else {
-                  _goals.remove(goal);
-                }
-              });
-            },
-          ),
-      ],
-    );
-  }
-
-  Widget _buildActivityChips() {
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final act in Activity.values)
-          FilterChip(
-            label: Text(
-              act.label,
-              style: TextStyle(
-                fontSize: 11,
-                color: _activities.contains(act) ? Colors.white : AppColors.textSecondary,
-              ),
-            ),
-            selected: _activities.contains(act),
-            selectedColor: AppColors.accent,
-            backgroundColor: AppColors.surfaceHighlight,
-            checkmarkColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-              side: BorderSide(color: Colors.transparent),
-            ),
-            onSelected: (bool selected) {
-              setState(() {
-                if (selected) {
-                  _activities.add(act);
-                } else {
-                  _activities.remove(act);
-                }
-              });
-            },
-          ),
-      ],
+      ),
     );
   }
 }
 
-class _DropdownPreferenceCard extends StatefulWidget {
-  const _DropdownPreferenceCard({
+class _ExpandableCard extends StatefulWidget {
+  const _ExpandableCard({
     required this.label,
-    required this.summary,
+    required this.value,
     required this.icon,
     required this.child,
   });
-
   final String label;
-  final String summary;
+  final String value;
   final IconData icon;
   final Widget child;
 
   @override
-  State<_DropdownPreferenceCard> createState() => _DropdownPreferenceCardState();
+  State<_ExpandableCard> createState() => _ExpandableCardState();
 }
 
-class _DropdownPreferenceCardState extends State<_DropdownPreferenceCard> {
-  bool _isExpanded = false;
+class _ExpandableCardState extends State<_ExpandableCard> {
+  bool _open = false;
 
   @override
   Widget build(BuildContext context) {
     return DarkCard(
       padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           GestureDetector(
-            onTap: () => setState(() => _isExpanded = !_isExpanded),
             behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _open = !_open),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  Icon(widget.icon, color: AppColors.textSecondary, size: 22),
-                  const SizedBox(width: 14),
+                  Icon(widget.icon, size: 18, color: AppColors.textTertiary),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.label,
-                          style: AppTextStyles.caption.copyWith(
-                            color: AppColors.textTertiary,
-                            fontSize: 11,
-                          ),
-                        ),
+                        Text(widget.label,
+                            style: AppTextStyles.caption.copyWith(
+                                color: AppColors.textTertiary, fontSize: 11)),
                         const SizedBox(height: 2),
-                        Text(
-                          widget.summary,
-                          style: AppTextStyles.title.copyWith(fontSize: 15),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        Text(widget.value,
+                            style: AppTextStyles.title
+                                .copyWith(fontSize: 14.5),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Icon(
-                    _isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                    _open
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
                     color: AppColors.textTertiary,
+                    size: 20,
                   ),
                 ],
               ),
             ),
           ),
-          if (_isExpanded) ...[
-            Divider(color: AppColors.border, height: 1),
+          if (_open) ...[
+            Divider(
+                height: 1,
+                color: AppColors.border.withValues(alpha: 0.5)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               child: widget.child,
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+// Single-select chip row
+class _ChipRow<T> extends StatelessWidget {
+  const _ChipRow({
+    required this.values,
+    required this.selected,
+    required this.label,
+    required this.onTap,
+  });
+  final List<T> values;
+  final T? selected;
+  final String Function(T) label;
+  final void Function(T) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final v in values)
+          GestureDetector(
+            onTap: () => onTap(v),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected == v
+                    ? AppColors.accent
+                    : AppColors.surfaceHighlight,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: selected == v
+                      ? AppColors.accent
+                      : Colors.transparent,
+                ),
+              ),
+              child: Text(
+                label(v),
+                style: AppTextStyles.caption.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: selected == v
+                      ? Colors.white
+                      : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+// Multi-select chip row
+class _MultiChipRow<T> extends StatelessWidget {
+  const _MultiChipRow({
+    required this.values,
+    required this.selected,
+    required this.label,
+    required this.onToggle,
+  });
+  final List<T> values;
+  final List<T> selected;
+  final String Function(T) label;
+  final void Function(T) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final v in values)
+          GestureDetector(
+            onTap: () => onToggle(v),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: selected.contains(v)
+                    ? AppColors.accent
+                    : AppColors.surfaceHighlight,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: selected.contains(v)
+                      ? AppColors.accent
+                      : Colors.transparent,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (selected.contains(v)) ...[
+                    const Icon(Icons.check_rounded,
+                        size: 12, color: Colors.white),
+                    const SizedBox(width: 4),
+                  ],
+                  Text(
+                    label(v),
+                    style: AppTextStyles.caption.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: selected.contains(v)
+                          ? Colors.white
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

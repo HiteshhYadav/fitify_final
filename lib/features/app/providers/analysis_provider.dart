@@ -1,161 +1,144 @@
-import 'dart:io';
-import 'dart:math';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import '../../../data/models/analysis.dart';
 import '../../../data/repositories/analysis_repository.dart';
 
+/// Base URL of the local analysis server (scripts/analysis_server.py).
+/// On the iOS simulator, 127.0.0.1 maps to the host Mac running the server.
+const String kAnalysisServer = 'http://127.0.0.1:8000';
+
 /// Holds analysis reports + the upload→processing→report flow. UI awaits
-/// [submit]; the ML pipeline auto-classifies the exercise from the video,
-/// then generates a full report with gaps & insights.
+/// [submit]; the clip is uploaded to the local ML server which auto-classifies
+/// the exercise, counts reps, grades form and renders a skeleton overlay video.
+/// If the server is unreachable, it falls back to an offline mock so the app
+/// always runs.
 class AnalysisProvider extends ChangeNotifier {
   AnalysisProvider(this._repo) {
     _reports = [..._repo.seedHistory()];
   }
 
   final AnalysisRepository _repo;
-  final _rng = Random();
   late final List<AnalysisReport> _reports;
+
+  /// True after the last submit fell back to the offline mock (server down).
+  bool usedMockFallback = false;
 
   List<AnalysisReport> get reports => List.unmodifiable(_reports);
   List<AnalysisReport> get completed =>
       _reports.where((r) => r.status == AnalysisStatus.complete).toList();
 
-  /// Runs the ML pose classifier on [videoPath] to auto-detect the exercise
-  /// and confidence score, then generates the full analysis report.
+  /// Uploads [videoPath] to the analysis server for a real form breakdown.
+  /// Returns the completed report (real when the server answers, otherwise a
+  /// plausible offline mock).
   Future<AnalysisReport> submit({
     String fileName = 'workout.mp4',
     String? videoPath,
   }) async {
-    // Default fallback: auto-classify with a random exercise.
-    var detected = AnalyzableExercise
-        .values[_rng.nextInt(AnalyzableExercise.values.length)];
-    int? detectedScore;
-    int? formScore;
-    int? repCount;
-    int? holdSeconds;
-    String? overlayVideoPath;
+    usedMockFallback = false;
 
+    AnalysisReport? report;
     if (videoPath != null) {
       try {
-        debugPrint('Running ML prediction & shadow trainer on video path: $videoPath');
-        final process = await Process.run(
-          'python',
-          [
-            'scripts/shadow_trainer.py',
-            videoPath,
-            '--onnx',
-            'fitify_pose_gru.onnx',
-          ],
-        );
-
-        debugPrint('ML script exited with code: ${process.exitCode}');
-        if (process.exitCode == 0) {
-          final stdoutStr = process.stdout as String;
-          debugPrint('ML script stdout:\n$stdoutStr');
-
-          final lines = stdoutStr.split('\n');
-          String? detectedSlug;
-
-          for (var line in lines) {
-            final trimmed = line.trim();
-            if (trimmed.contains('>>>')) {
-              // Format: ">>> SQUAT   confidence 81%" or ">>> HAMMER CURL   confidence 65%"
-              final parts = trimmed.split('>>>');
-              if (parts.length > 1) {
-                final right = parts[1].trim();
-                final rightParts = right.split(RegExp(r'\s+confidence\s+'));
-                if (rightParts.isNotEmpty) {
-                  detectedSlug = rightParts[0].trim().toLowerCase();
-                }
-                final scoreMatch = RegExp(r'(\d+)%').firstMatch(right);
-                if (scoreMatch != null) {
-                  detectedScore = int.tryParse(scoreMatch.group(1) ?? '');
-                }
-              }
-            } else if (trimmed.contains('best guess:') || trimmed.contains('top guess:')) {
-              // Format: "film from the front (best guess: squat 81%)"
-              final match = RegExp(r'(?:best|top) guess:\s*([a-zA-Z\s\-]+)\s+(\d+)%').firstMatch(trimmed);
-              if (match != null) {
-                detectedSlug = match.group(1)?.trim().toLowerCase();
-                detectedScore = int.tryParse(match.group(2) ?? '');
-              }
-            }
-
-            // Parse reps or twists: e.g. "6 reps, form 49/100" or "12 twists, form 72/100"
-            final repMatch = RegExp(r'(\d+)\s+(?:reps|twists),\s+form\s+(\d+)/100').firstMatch(trimmed);
-            if (repMatch != null) {
-              repCount = int.tryParse(repMatch.group(1) ?? '');
-              formScore = int.tryParse(repMatch.group(2) ?? '');
-            }
-
-            // Parse holds: e.g. "30s hold, form 81/100"
-            final holdMatch = RegExp(r'(\d+)s\s+hold,\s+form\s+(\d+)/100').firstMatch(trimmed);
-            if (holdMatch != null) {
-              holdSeconds = int.tryParse(holdMatch.group(1) ?? '');
-              formScore = int.tryParse(holdMatch.group(2) ?? '');
-            }
-          }
-
-          if (detectedSlug != null) {
-            // Find matches in AnalyzableExercise values
-            final normalizedDetected = detectedSlug.replaceAll(RegExp(r'[\s\-_]'), '');
-            for (var val in AnalyzableExercise.values) {
-              final normalizedValSlug = val.slug.replaceAll(RegExp(r'[\s\-_]'), '');
-              if (normalizedValSlug == normalizedDetected) {
-                detected = val;
-                debugPrint('Successfully matched exercise: ${val.label} with confidence score: $detectedScore, form score: $formScore, reps: $repCount, hold: $holdSeconds');
-                break;
-              }
-            }
-          }
-
-          // Construct and verify the overlay video path
-          final fileStem = videoPath.split(RegExp(r'[/\\]')).last;
-          final dotIdx = fileStem.lastIndexOf('.');
-          final stem = dotIdx != -1 ? fileStem.substring(0, dotIdx) : fileStem;
-          final safe = stem.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
-          final safeCut = safe.length > 48 ? safe.substring(0, 48) : safe;
-          final candidatePath = 'results/shadow/$safeCut/${safeCut}_overlay.mp4';
-          if (File(candidatePath).existsSync()) {
-            overlayVideoPath = candidatePath;
-            debugPrint('Found overlay video file at: $overlayVideoPath');
-          } else {
-            debugPrint('Overlay video file not found at candidate path: $candidatePath');
-          }
-        } else {
-          debugPrint('ML script stderr:\n${process.stderr}');
-        }
-      } catch (e, stack) {
-        debugPrint('Error invoking ML python script: $e\n$stack');
+        report = await _analyzeOnServer(videoPath)
+            .timeout(const Duration(seconds: 150));
+      } catch (e, s) {
+        debugPrint('Analysis server call failed: $e\n$s');
       }
     }
 
-    final placeholder = AnalysisReport(
+    // Fallback: offline mock so the demo never dead-ends.
+    if (report == null) {
+      usedMockFallback = videoPath != null; // only "fell back" if we had a video
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      report = _repo.generateReport(
+        AnalyzableExercise.squat,
+        videoPath: videoPath,
+      );
+    }
+
+    _reports.insert(0, report);
+    notifyListeners();
+    return report;
+  }
+
+  // ── server call ─────────────────────────────────────────────────────────
+  Future<AnalysisReport?> _analyzeOnServer(String videoPath) async {
+    final uri = Uri.parse('$kAnalysisServer/analyze');
+    final req = http.MultipartRequest('POST', uri)
+      ..files.add(await http.MultipartFile.fromPath('video', videoPath));
+    debugPrint('Uploading clip to $uri …');
+    final streamed = await req.send();
+    if (streamed.statusCode != 200) {
+      debugPrint('Server returned ${streamed.statusCode}');
+      return null;
+    }
+    final body = await streamed.stream.bytesToString();
+    final json = jsonDecode(body) as Map<String, dynamic>;
+    return _reportFromJson(json, videoPath);
+  }
+
+  AnalysisReport _reportFromJson(Map<String, dynamic> j, String videoPath) {
+    final exercise = _matchExercise(j['exercise'] as String?);
+
+    final metrics = <MetricScore>[
+      for (final m in (j['metrics'] as List? ?? []))
+        MetricScore(m['label'] as String, (m['score'] as num).round()),
+    ];
+    final issues = <DetectedIssue>[
+      for (final i in (j['issues'] as List? ?? []))
+        DetectedIssue(i['title'] as String, i['severity'] as String),
+    ];
+    final recommendations = <String>[
+      for (final r in (j['recommendations'] as List? ?? [])) r as String,
+    ];
+
+    final overlayUrl = j['overlay_url'] as String?;
+    final overlayFull =
+        overlayUrl == null ? null : '$kAnalysisServer$overlayUrl';
+
+    List<double> toDoubles(dynamic v) => [
+          for (final e in (v as List? ?? []))
+            if (e is num && e.toDouble().isFinite) e.toDouble(),
+        ];
+    double? finiteOrNull(num? n) =>
+        (n != null && n.toDouble().isFinite) ? n.toDouble() : null;
+
+    final kind = j['kind'] as String?;
+
+    return AnalysisReport(
       id: 'r${DateTime.now().microsecondsSinceEpoch}',
-      exercise: detected,
+      exercise: exercise,
       createdAt: DateTime.now(),
-      status: AnalysisStatus.processing,
-      overallScore: 0,
+      status: AnalysisStatus.complete,
+      overallScore: (j['form_score'] as num?)?.round() ?? 0,
+      metrics: metrics,
+      issues: issues,
+      recommendations: recommendations,
+      repCount: (j['rep_count'] as num?)?.round(),
+      holdSeconds: (j['hold_seconds'] as num?)?.round(),
+      overlayVideoPath: overlayFull,
+      videoPath: videoPath,
+      overlayIsNetwork: overlayFull != null,
+      confidence: finiteOrNull(j['confidence'] as num?),
+      avgRom: finiteOrNull(j['avg_rom'] as num?),
+      avgTempo: finiteOrNull(j['avg_tempo'] as num?),
+      symmetry: finiteOrNull(j['symmetry'] as num?),
+      romPerRep: kind == 'rep' ? toDoubles(j['rom_pcts']) : const [],
+      tempoPerRep: kind == 'rep' ? toDoubles(j['tempos']) : const [],
+      angleSignal: toDoubles(j['signal']),
+      signalUnit: j['unit'] as String?,
     );
-    _reports.insert(0, placeholder);
-    notifyListeners();
+  }
 
-    // A small delay for UI transition smoothness
-    await Future<void>.delayed(const Duration(milliseconds: 1500));
-
-    final done = _repo.generateReport(
-      detected,
-      score: detectedScore,
-      formScore: formScore,
-      repCount: repCount,
-      holdSeconds: holdSeconds,
-      overlayVideoPath: overlayVideoPath,
-    );
-    final idx = _reports.indexWhere((r) => r.id == placeholder.id);
-    if (idx >= 0) _reports[idx] = done;
-    notifyListeners();
-    return done;
+  AnalyzableExercise _matchExercise(String? slug) {
+    if (slug == null) return AnalyzableExercise.squat;
+    final norm = slug.toLowerCase().replaceAll(RegExp(r'[\s\-_]'), '');
+    for (final v in AnalyzableExercise.values) {
+      if (v.slug.replaceAll(RegExp(r'[\s\-_]'), '') == norm) return v;
+    }
+    return AnalyzableExercise.squat;
   }
 }

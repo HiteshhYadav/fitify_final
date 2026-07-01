@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +9,7 @@ import 'data/repositories/assistant_repository.dart';
 import 'data/repositories/groq_assistant_repository.dart';
 import 'data/repositories/workout_repository.dart';
 import 'data/services/coach_copy.dart';
+import 'data/services/firestore_service.dart';
 import 'data/services/local_storage_service.dart';
 import 'features/app/main_shell.dart';
 import 'features/app/providers/analysis_provider.dart';
@@ -15,8 +17,9 @@ import 'features/app/providers/assistant_provider.dart';
 import 'features/app/providers/plan_provider.dart';
 import 'features/app/providers/theme_provider.dart';
 import 'features/app/providers/units_controller.dart';
+import 'features/auth/auth_gate.dart';
 import 'features/onboarding/providers/onboarding_provider.dart';
-import 'features/onboarding/screens/welcome_screen.dart';
+import 'firebase_options.dart';
 
 /// DEV: skip the onboarding flow and launch straight into the main app while
 /// iterating on it. Flip back to `false` to test the full onboarding flow.
@@ -24,13 +27,15 @@ const bool kSkipOnboarding = true;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Load the Groq key (optional). If the file/key is missing the app falls
-  // back to the offline smart-mock coach.
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
   try {
     await dotenv.load(fileName: 'assets/.env');
   } catch (_) {
-    /* no .env bundled — fine, we'll use the mock coach */
+    // No .env bundled — offline coach will be used.
   }
+
   runApp(const FitifyApp());
 }
 
@@ -46,7 +51,8 @@ class FitifyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final storage = LocalStorageService();
+    final firestore = FirestoreService();
+    final storage = LocalStorageService(firestore: firestore);
     return MultiProvider(
       providers: [
         Provider<WorkoutRepository>(create: (_) => InMemoryWorkoutRepository()),
@@ -78,7 +84,7 @@ class FitifyApp extends StatelessWidget {
           title: 'Fitify',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.current,
-          home: kSkipOnboarding ? const MainShell() : const WelcomeScreen(),
+          home: kSkipOnboarding ? const MainShell() : const AuthGate(),
         ),
       ),
     );

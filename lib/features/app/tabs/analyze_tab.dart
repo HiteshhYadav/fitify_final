@@ -78,6 +78,16 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
       _fileName = null;
       _videoPath = null;
     });
+    if (provider.usedMockFallback) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: const Text(
+            'Analysis server offline — showing a sample result. '
+            'Start it with:  python scripts/analysis_server.py'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 5),
+        backgroundColor: AppColors.surfaceElevated,
+      ));
+    }
     Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => AnalysisReportScreen(report: report)));
   }
@@ -97,26 +107,41 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
           Text('Upload a recorded set for an AI form breakdown.',
               style:
                   AppTextStyles.body.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
 
-          // Upload video — exercise is auto-classified by ML.
-          Text('Upload your video', style: AppTextStyles.title),
-          const SizedBox(height: 4),
-          Text('Our AI will auto-detect the exercise from your video.',
-              style: AppTextStyles.caption
-                  .copyWith(color: AppColors.accent, fontSize: 12)),
-          const SizedBox(height: 10),
+          // ── Upload + Analyze (primary action, top) ───────────────────────
           GestureDetector(
             onTap: _showUploadOptions,
-            child: DottedUploadBox(fileName: _fileName),
+            child: DottedUploadBox(hasVideo: _videoPath != null),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 14),
           GradientButton(
             label: 'Analyze Video',
             icon: Icons.auto_awesome_rounded,
             onPressed: _videoPath == null ? null : _runAnalysis,
           ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 8),
+          Center(
+            child: Text('AI auto-detects the exercise and counts your reps.',
+                style: AppTextStyles.caption
+                    .copyWith(color: AppColors.textTertiary, fontSize: 12)),
+          ),
+          const SizedBox(height: 26),
+
+          // ── Supported exercises (compact horizontal strip) ───────────────
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text('Supported Exercises', style: AppTextStyles.heading),
+              const Spacer(),
+              Text('${AnalyzableExercise.values.length}',
+                  style: AppTextStyles.label
+                      .copyWith(color: AppColors.textTertiary)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _ExerciseStrip(onTap: (_) => _showUploadOptions()),
+          const SizedBox(height: 26),
 
           // EMG future module.
           Text('Muscle Monitoring', style: AppTextStyles.heading),
@@ -262,36 +287,118 @@ class _SheetOption extends StatelessWidget {
 }
 
 class DottedUploadBox extends StatelessWidget {
-  const DottedUploadBox({super.key, this.fileName});
-  final String? fileName;
+  const DottedUploadBox({super.key, required this.hasVideo});
+  final bool hasVideo;
 
   @override
   Widget build(BuildContext context) {
-    final has = fileName != null;
-    // Extract just the file name if a full path slipped through.
-    final displayFileName = has ? fileName!.split(RegExp(r'[/\\]')).last : '';
-
     return LiquidPanel(
       radius: 20,
-      tint: has ? AppColors.accentSoft : null,
+      tint: hasVideo ? AppColors.accentSoft : null,
       padding: EdgeInsets.zero,
       child: SizedBox(
-        height: 150,
+        height: 140,
         width: double.infinity,
         child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(has ? Icons.check_circle_rounded : Icons.cloud_upload_outlined,
-              size: 40, color: AppColors.accent),
-          const SizedBox(height: 10),
-          Text(has ? displayFileName : 'Tap to upload a video',
-              style: AppTextStyles.title.copyWith(fontSize: 15)),
-          const SizedBox(height: 4),
-          Text(has ? 'Ready to analyze' : 'MP4 · up to 60s works best',
-              style: AppTextStyles.caption
-                  .copyWith(color: AppColors.textTertiary)),
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: hasVideo ? 0.2 : 0.08),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                hasVideo ? Icons.check_circle_rounded : Icons.cloud_upload_outlined,
+                size: 32,
+                color: AppColors.accent,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              hasVideo ? 'Video ready' : 'Tap to upload a video',
+              style: AppTextStyles.title.copyWith(fontSize: 15),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              hasVideo ? 'Ready to analyze — tap Analyze below' : 'MP4 · up to 60 seconds',
+              style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Compact, horizontally-scrolling strip of the moves the model recognises.
+/// Replaces the old boxy grid — no awkward vertical gaps, Apple-Fitness feel.
+class _ExerciseStrip extends StatelessWidget {
+  const _ExerciseStrip({required this.onTap});
+  final void Function(AnalyzableExercise) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const exercises = AnalyzableExercise.values;
+    return SizedBox(
+      height: 104,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        clipBehavior: Clip.none,
+        itemCount: exercises.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, i) {
+          final ex = exercises[i];
+          return GestureDetector(
+            onTap: () => onTap(ex),
+            child: Container(
+              width: 88,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevated,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: AppColors.surfaceHighlight.withValues(alpha: 0.6),
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          AppColors.accent.withValues(alpha: 0.20),
+                          AppColors.accent.withValues(alpha: 0.08),
+                        ],
+                      ),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(ex.icon, color: AppColors.accent, size: 22),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    ex.label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.caption.copyWith(
+                      fontSize: 10.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

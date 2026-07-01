@@ -10,3 +10,12 @@ scikit-learn
 onnx
 onnxscript
 tqdm
+
+# --- Local analysis server (scripts/analysis_server.py) + shadow trainer ---
+# Runs the pose classifier + form metrics and serves the skeleton overlay video
+# to the Flutter app. Only these are needed at inference time (no torch).
+onnxruntime
+scipy
+flask
+imageio-ffmpeg   # bundles a static ffmpeg -> H.264 overlay that iOS can play
+matplotlib       # shadow_trainer.py dashboard (optional)

@@ -49,7 +49,7 @@ enum MuscleGroup {
 
 /// How an exercise is performed — maps onto the user's preferred [Activity]
 /// choices so the engine can bias selection toward what they enjoy.
-enum ExerciseModality { strength, cardio, hiit, mobility, stretching, yoga, calisthenics }
+enum ExerciseModality { strength, cardio, hiit, mobility, stretching, yoga, calisthenics, dumbbell }
 
 /// A single exercise within a workout. [durationSec] drives a timed move;
 /// [reps] drives a counted move (one of the two is used). [muscle] and

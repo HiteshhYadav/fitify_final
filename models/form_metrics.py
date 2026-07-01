@@ -308,11 +308,24 @@ def analyze(arr, ex, fps):
     avg_tempo = float(np.mean(tempos)) if tempos else 0.0
     rom_consistency = float(np.std(rom_pcts)) if len(rom_pcts) > 1 else 0.0
 
-    # symmetry: L vs R angle at each rep's active frame
+    # symmetry: L vs R angle at each rep's active frame — but ONLY when BOTH
+    # sides are actually visible. Filming a push-up / curl / squat from one side
+    # occludes the far limb, so MediaPipe fabricates a large fake asymmetry.
+    # Gate on landmark visibility so a good rep isn't penalised for the camera
+    # angle. `sym_scored=False` tells the report symmetry couldn't be judged.
     sym = None
+    sym_scored = False
     if left is not None and right is not None and reps:
-        diffs = [abs(left[r["extreme_idx"]] - right[r["extreme_idx"]]) for r in reps]
-        sym = float(np.mean(diffs))
+        lj = [JOINTS[n][0] for n in cfg["joints"]]
+        rj = [JOINTS[n][1] for n in cfg["joints"]]
+        ext = [r["extreme_idx"] for r in reps]
+        lvis = float(np.mean([arr[t, j, 3] for t in ext for j in lj]))
+        rvis = float(np.mean([arr[t, j, 3] for t in ext for j in rj]))
+        if min(lvis, rvis) >= 0.6:              # both sides confidently tracked
+            diffs = [abs(left[r["extreme_idx"]] - right[r["extreme_idx"]]) for r in reps]
+            sym = float(np.mean(diffs))
+            sym_scored = True
+        # else: one side occluded -> leave sym = None (not scored, no penalty)
 
     # ---- form score: ROM (55) + consistency (25) + symmetry (20) ----
     rom_score = min(1.0, avg_rom) * 55
@@ -335,10 +348,14 @@ def analyze(arr, ex, fps):
                     "muscle control and less momentum.")
     if not tips:
         tips.append("Clean, full-range, balanced reps — keep this exact form.")
+    if not sym_scored and reps:
+        tips.append("Filmed from one side, so left/right balance wasn't scored — "
+                    "record face-on if you want a symmetry check.")
 
     res.update(reps=reps, rep_count=rep_count, rom_pcts=rom_pcts,
                tempos=tempos, avg_rom=avg_rom, avg_tempo=avg_tempo,
                rom_consistency=rom_consistency, symmetry=sym,
+               sym_scored=sym_scored,
                form_score=form_score, tips=tips,
                markers=[r["extreme_idx"] for r in reps])
     return res

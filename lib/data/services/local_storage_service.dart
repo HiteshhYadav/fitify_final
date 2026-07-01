@@ -3,15 +3,22 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/user_profile.dart';
+import 'firestore_service.dart';
 
-/// Thin wrapper over [SharedPreferences] for persisting the user profile.
-/// Swap this implementation for a remote API client later without touching
-/// the rest of the app.
+/// Thin wrapper over [SharedPreferences] for persisting the user profile and
+/// plan progress. An optional [FirestoreService] is used for cloud sync:
+/// writes go to both stores; reads prefer Firestore and fall back to local.
 class LocalStorageService {
+  LocalStorageService({FirestoreService? firestore}) : _firestore = firestore;
+
+  final FirestoreService? _firestore;
+
   static const _profileKey = 'user_profile';
   static const _planProgressKey = 'plan_progress';
   static const _themeDarkKey = 'theme_dark';
   static const _imperialKey = 'units_imperial';
+
+  // ---- Device-only preferences (no cloud sync needed) ----
 
   Future<void> saveThemeDark(bool dark) async {
     final prefs = await SharedPreferences.getInstance();
@@ -33,36 +40,52 @@ class LocalStorageService {
     return prefs.getBool(_imperialKey) ?? false;
   }
 
+  // ---- User data (dual-write: local + Firestore) ----
+
   Future<void> saveProfile(UserProfile profile) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_profileKey, jsonEncode(profile.toJson()));
-  }
-
-  /// Persists lightweight plan progress (start date + completed session ids).
-  /// The plan itself is regenerated deterministically from the profile, so we
-  /// only store what can't be recomputed.
-  Future<void> savePlanProgress(Map<String, dynamic> progress) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_planProgressKey, jsonEncode(progress));
-  }
-
-  Future<Map<String, dynamic>?> loadPlanProgress() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_planProgressKey);
-    if (raw == null) return null;
-    try {
-      return jsonDecode(raw) as Map<String, dynamic>;
-    } catch (_) {
-      return null;
-    }
+    await _firestore?.saveProfile(profile);
   }
 
   Future<UserProfile?> loadProfile() async {
+    // Try cloud first so data follows the user across devices/reinstalls.
+    final cloud = await _firestore?.loadProfile();
+    if (cloud != null) {
+      // Cache locally so the next cold start is instant.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_profileKey, jsonEncode(cloud.toJson()));
+      return cloud;
+    }
+    // Fallback to local (offline or first-ever launch).
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_profileKey);
     if (raw == null) return null;
     try {
       return UserProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> savePlanProgress(Map<String, dynamic> progress) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_planProgressKey, jsonEncode(progress));
+    await _firestore?.savePlanProgress(progress);
+  }
+
+  Future<Map<String, dynamic>?> loadPlanProgress() async {
+    final cloud = await _firestore?.loadPlanProgress();
+    if (cloud != null) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_planProgressKey, jsonEncode(cloud));
+      return cloud;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_planProgressKey);
+    if (raw == null) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
     } catch (_) {
       return null;
     }

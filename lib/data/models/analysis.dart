@@ -56,6 +56,24 @@ class AnalysisReport {
   final int? repCount;
   final int? holdSeconds;
   final String? overlayVideoPath;
+  final String? videoPath;
+
+  /// `true` when [overlayVideoPath] is an http(s) URL served by the analysis
+  /// server (streamed) rather than a local file path.
+  final bool overlayIsNetwork;
+
+  /// 0..1 confidence from the pose classifier (null when the exercise wasn't
+  /// ML-detected, e.g. the offline mock fallback).
+  final double? confidence;
+
+  /// Real per-clip numbers straight from the model (null / empty when unknown).
+  final double? avgRom; // 0..1 fraction of full ROM
+  final double? avgTempo; // seconds per rep
+  final double? symmetry; // left/right degrees apart, null if n/a
+  final List<double> romPerRep; // 0..100 %
+  final List<double> tempoPerRep; // seconds
+  final List<double> angleSignal; // joint angle over time (down-sampled)
+  final String? signalUnit; // e.g. "elbow angle"
 
   const AnalysisReport({
     required this.id,
@@ -69,6 +87,16 @@ class AnalysisReport {
     this.repCount,
     this.holdSeconds,
     this.overlayVideoPath,
+    this.videoPath,
+    this.overlayIsNetwork = false,
+    this.confidence,
+    this.avgRom,
+    this.avgTempo,
+    this.symmetry,
+    this.romPerRep = const [],
+    this.tempoPerRep = const [],
+    this.angleSignal = const [],
+    this.signalUnit,
   });
 
   AnalysisReport copyWith({
@@ -80,6 +108,16 @@ class AnalysisReport {
     int? repCount,
     int? holdSeconds,
     String? overlayVideoPath,
+    String? videoPath,
+    bool? overlayIsNetwork,
+    double? confidence,
+    double? avgRom,
+    double? avgTempo,
+    double? symmetry,
+    List<double>? romPerRep,
+    List<double>? tempoPerRep,
+    List<double>? angleSignal,
+    String? signalUnit,
   }) {
     return AnalysisReport(
       id: id,
@@ -93,6 +131,16 @@ class AnalysisReport {
       repCount: repCount ?? this.repCount,
       holdSeconds: holdSeconds ?? this.holdSeconds,
       overlayVideoPath: overlayVideoPath ?? this.overlayVideoPath,
+      videoPath: videoPath ?? this.videoPath,
+      overlayIsNetwork: overlayIsNetwork ?? this.overlayIsNetwork,
+      confidence: confidence ?? this.confidence,
+      avgRom: avgRom ?? this.avgRom,
+      avgTempo: avgTempo ?? this.avgTempo,
+      symmetry: symmetry ?? this.symmetry,
+      romPerRep: romPerRep ?? this.romPerRep,
+      tempoPerRep: tempoPerRep ?? this.tempoPerRep,
+      angleSignal: angleSignal ?? this.angleSignal,
+      signalUnit: signalUnit ?? this.signalUnit,
     );
   }
 }

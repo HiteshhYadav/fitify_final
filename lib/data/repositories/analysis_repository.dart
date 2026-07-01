@@ -17,6 +17,7 @@ abstract class AnalysisRepository {
     int? repCount,
     int? holdSeconds,
     String? overlayVideoPath,
+    String? videoPath,
   });
 }
 
@@ -39,12 +40,11 @@ class MockAnalysisRepository implements AnalysisRepository {
     int? repCount,
     int? holdSeconds,
     String? overlayVideoPath,
+    String? videoPath,
   }) {
-    // If formScore is provided directly from the ML script, use it. Otherwise,
-    // introduce a small +/- 3 point fluctuation on confidence.
     final base = formScore ?? (score != null
         ? (score - 3 + _rng.nextInt(7)).clamp(40, 99)
-        : (70 + _rng.nextInt(25))); // 70..94
+        : (70 + _rng.nextInt(25)));
     return _build(
       exercise,
       DateTime.now(),
@@ -52,6 +52,7 @@ class MockAnalysisRepository implements AnalysisRepository {
       repCount: repCount,
       holdSeconds: holdSeconds,
       overlayVideoPath: overlayVideoPath,
+      videoPath: videoPath,
     );
   }
 
@@ -62,6 +63,7 @@ class MockAnalysisRepository implements AnalysisRepository {
     int? repCount,
     int? holdSeconds,
     String? overlayVideoPath,
+    String? videoPath,
   }) {
     int near() => (overall - 8 + _rng.nextInt(16)).clamp(40, 99);
     final metrics = [
@@ -91,6 +93,7 @@ class MockAnalysisRepository implements AnalysisRepository {
       repCount: repCount,
       holdSeconds: holdSeconds,
       overlayVideoPath: overlayVideoPath,
+      videoPath: videoPath,
     );
   }
 

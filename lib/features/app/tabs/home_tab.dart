@@ -8,6 +8,7 @@ import '../../../data/models/training_plan.dart';
 import '../../../data/services/coach_copy.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
 import '../providers/plan_provider.dart';
+import '../screens/edit_preferences_screen.dart';
 import '../screens/workout_detail_screen.dart';
 
 /// Deterministic thumbnail gradients so each day reads distinctly (we have no
@@ -149,7 +150,19 @@ class _ProgramHeader extends StatelessWidget {
             ],
           ),
         ),
-        Icon(Icons.tune_rounded, color: AppColors.textSecondary, size: 24),
+        GestureDetector(
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const EditPreferencesScreen()),
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceElevated,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.tune_rounded, color: AppColors.textSecondary, size: 20),
+          ),
+        ),
       ],
     );
   }

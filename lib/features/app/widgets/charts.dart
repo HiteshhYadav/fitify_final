@@ -184,14 +184,20 @@ class _RadarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
-    final radius = size.width * 0.34;
+    final radius = size.width * 0.33;
     final n = values.length;
+    // Higher-contrast web so the spider lines are clearly visible on dark + light.
     final web = Paint()
       ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..color = AppColors.textTertiary.withValues(alpha: 0.30);
+    final spoke = Paint()
+      ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = AppColors.border;
+      ..color = AppColors.textTertiary.withValues(alpha: 0.22);
+    final tp = TextPainter(textDirection: TextDirection.ltr);
 
-    // Concentric rings.
+    // Concentric rings + ring % labels up the vertical axis.
     for (var ring = 1; ring <= 4; ring++) {
       final r = radius * ring / 4;
       final path = Path();
@@ -201,20 +207,28 @@ class _RadarPainter extends CustomPainter {
         i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
       }
       canvas.drawPath(path, web);
+      tp.text = TextSpan(
+        text: '${ring * 25}',
+        style: TextStyle(
+            color: AppColors.textTertiary.withValues(alpha: 0.55), fontSize: 8),
+      );
+      tp.layout();
+      tp.paint(canvas, center + Offset(3, -r - tp.height / 2));
     }
-    // Spokes + labels.
-    final tp = TextPainter(textDirection: TextDirection.ltr);
+    // Spokes + axis labels.
     for (var i = 0; i < n; i++) {
       final a = -math.pi / 2 + 2 * math.pi * i / n;
       final edge = center + Offset(radius * math.cos(a), radius * math.sin(a));
-      canvas.drawLine(center, edge, web);
+      canvas.drawLine(center, edge, spoke);
       tp.text = TextSpan(
           text: labels[i],
-          style: AppTextStyles.caption
-              .copyWith(color: AppColors.textTertiary, fontSize: 10));
-      tp.layout();
+          style: AppTextStyles.caption.copyWith(
+              color: AppColors.textSecondary,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600));
+      tp.layout(maxWidth: 78);
       final lp = center +
-          Offset((radius + 16) * math.cos(a), (radius + 12) * math.sin(a));
+          Offset((radius + 18) * math.cos(a), (radius + 14) * math.sin(a));
       tp.paint(canvas, lp - Offset(tp.width / 2, tp.height / 2));
     }
 
@@ -227,18 +241,33 @@ class _RadarPainter extends CustomPainter {
       final p = center + Offset(r * math.cos(a), r * math.sin(a));
       i == 0 ? poly.moveTo(p.dx, p.dy) : poly.lineTo(p.dx, p.dy);
     }
-    canvas.drawPath(poly, Paint()..color = color.withValues(alpha: 0.18));
+    canvas.drawPath(poly, Paint()..color = color.withValues(alpha: 0.22));
     canvas.drawPath(
         poly,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
+          ..strokeWidth = 2.4
+          ..strokeJoin = StrokeJoin.round
           ..color = color);
+    // Vertex dots + per-axis value %.
     for (var i = 0; i < n; i++) {
       final a = -math.pi / 2 + 2 * math.pi * i / n;
       final r = radius * (values[i] / 100) * t;
-      canvas.drawCircle(
-          center + Offset(r * math.cos(a), r * math.sin(a)), 3, Paint()..color = color);
+      final p = center + Offset(r * math.cos(a), r * math.sin(a));
+      canvas.drawCircle(p, 3.5, Paint()..color = AppColors.surface);
+      canvas.drawCircle(p, 3.5, Paint()..color = color);
+      if (t > 0.85) {
+        tp.text = TextSpan(
+          text: '${values[i]}',
+          style: TextStyle(
+              color: color, fontSize: 9.5, fontWeight: FontWeight.w700),
+        );
+        tp.layout();
+        // nudge the label outward from centre so it doesn't overlap the line
+        final out = center +
+            Offset((r + 11) * math.cos(a), (r + 9) * math.sin(a));
+        tp.paint(canvas, out - Offset(tp.width / 2, tp.height / 2));
+      }
     }
   }
 
@@ -349,6 +378,227 @@ class HorizontalBarChart extends StatelessWidget {
     if (s >= 85) return AppColors.success;
     if (s >= 70) return AppColors.warning;
     return AppColors.danger;
+  }
+}
+
+/// Smooth line chart for a 1-D signal over time (e.g. the joint angle that
+/// drives each rep). Auto-scales to the data; optional dashed reference line.
+class SignalLineChart extends StatelessWidget {
+  const SignalLineChart({
+    super.key,
+    required this.values,
+    this.color,
+    this.reference,
+    this.height = 150,
+  });
+
+  final List<double> values;
+  final Color? color;
+  final double? reference; // e.g. the target angle
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final clean = [for (final v in values) if (v.isFinite) v];
+    if (clean.length < 2) {
+      return SizedBox(
+        height: height,
+        child: Center(
+          child: Text('Not enough motion data',
+              style: AppTextStyles.caption
+                  .copyWith(color: AppColors.textTertiary)),
+        ),
+      );
+    }
+    final ref = (reference != null && reference!.isFinite) ? reference : null;
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeOutCubic,
+        builder: (context, t, _) => CustomPaint(
+          painter: _SignalPainter(clean, color ?? AppColors.accent, ref, t),
+        ),
+      ),
+    );
+  }
+}
+
+class _SignalPainter extends CustomPainter {
+  _SignalPainter(this.values, this.color, this.reference, this.t);
+  final List<double> values;
+  final Color color;
+  final double? reference;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    var lo = values.reduce(math.min);
+    var hi = values.reduce(math.max);
+    if (reference != null) {
+      lo = math.min(lo, reference!);
+      hi = math.max(hi, reference!);
+    }
+    final pad = (hi - lo) * 0.12 + 1;
+    lo -= pad;
+    hi += pad;
+    final span = (hi - lo).abs() < 1e-6 ? 1.0 : hi - lo;
+    const leftPad = 4.0;
+    final w = size.width - leftPad;
+
+    double x(int i) => leftPad + w * i / (values.length - 1);
+    double y(double v) => size.height * (1 - (v - lo) / span);
+
+    // horizontal grid
+    final grid = Paint()
+      ..color = AppColors.textTertiary.withValues(alpha: 0.14)
+      ..strokeWidth = 0.8;
+    for (var i = 0; i <= 3; i++) {
+      final gy = size.height * i / 3;
+      canvas.drawLine(Offset(0, gy), Offset(size.width, gy), grid);
+    }
+
+    // reference (target) line — dashed
+    if (reference != null) {
+      final ry = y(reference!);
+      final dash = Paint()
+        ..color = AppColors.success.withValues(alpha: 0.8)
+        ..strokeWidth = 1.4;
+      for (var dx = 0.0; dx < size.width; dx += 10) {
+        canvas.drawLine(Offset(dx, ry), Offset(dx + 5, ry), dash);
+      }
+    }
+
+    // animated reveal
+    final count = (values.length * t).clamp(2, values.length).toInt();
+    final line = Path()..moveTo(x(0), y(values[0]));
+    final fill = Path()
+      ..moveTo(x(0), size.height)
+      ..lineTo(x(0), y(values[0]));
+    for (var i = 1; i < count; i++) {
+      line.lineTo(x(i), y(values[i]));
+      fill.lineTo(x(i), y(values[i]));
+    }
+    fill.lineTo(x(count - 1), size.height);
+    fill.close();
+
+    canvas.drawPath(
+      fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            color.withValues(alpha: 0.28),
+            color.withValues(alpha: 0.0),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SignalPainter old) => old.t != t;
+}
+
+/// One bar per rep (e.g. range-of-motion % or tempo). Shows the value on top
+/// and an optional reference line (e.g. 100% full ROM).
+class RepBarChart extends StatelessWidget {
+  const RepBarChart({
+    super.key,
+    required this.values,
+    this.color,
+    this.reference,
+    this.suffix = '',
+    this.height = 150,
+  });
+
+  final List<double> values;
+  final Color? color;
+  final double? reference;
+  final String suffix; // '%' or 's'
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final clean = [for (final v in values) if (v.isFinite) v];
+    if (clean.isEmpty) {
+      return SizedBox(
+        height: height,
+        child: Center(
+          child: Text('No per-rep data',
+              style: AppTextStyles.caption
+                  .copyWith(color: AppColors.textTertiary)),
+        ),
+      );
+    }
+    final ref = (reference != null && reference!.isFinite) ? reference! : 0.0;
+    final maxV = math.max(clean.reduce(math.max), ref);
+    final scale = maxV <= 0 ? 1.0 : maxV * 1.15;
+    final c = color ?? AppColors.accent;
+
+    return SizedBox(
+      height: height + 26,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var i = 0; i < clean.length; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      suffix == '%'
+                          ? clean[i].round().toString()
+                          : clean[i].toStringAsFixed(1),
+                      style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textSecondary,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 3),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(
+                          begin: 0,
+                          end: (clean[i] / scale).clamp(0.03, 1.0)),
+                      duration: Duration(milliseconds: 500 + i * 70),
+                      curve: Curves.easeOut,
+                      builder: (_, v, _) => Container(
+                        height: height * v,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [c, c.withValues(alpha: 0.55)],
+                          ),
+                          borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(6)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text('${i + 1}',
+                        style: AppTextStyles.caption.copyWith(
+                            color: AppColors.textTertiary, fontSize: 9)),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 

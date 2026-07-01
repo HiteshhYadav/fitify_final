@@ -4,30 +4,32 @@ import '../models/training_plan.dart';
 import '../models/user_profile.dart';
 import '../models/workout.dart';
 
-/// Builds a structured, personalised weekly training plan from a [UserProfile].
+/// Deterministic, offline personalised plan engine.
+/// Inputs → profile + week index. Same inputs always yield the same plan.
 ///
-/// Deterministic and offline — NO LLM. This is how real apps program training:
-/// profile → frequency → split → exercise selection → goal-tuned volume →
-/// weekly progression. Same inputs always yield the same plan.
+/// Adaptive progression model:
+///   Stage 1 (weeks 0–1): Foundation — shorter sessions, lighter volume.
+///   Stage 2 (weeks 2–3): Build — standard volume, introduce variety.
+///   Stage 3 (weeks 4–5): Level Up — higher reps, extra HIIT finisher.
+///   Stage 4 (weeks 6–7): Peak Form — max volume, full split complexity.
 class PlanEngine {
   const PlanEngine();
 
   TrainingPlan generate(UserProfile p, {int week = 0}) {
     final days = _sessionsPerWeek(p);
     final split = _split(days);
-    final difficulty = _difficulty(p);
+    final diff = _difficulty(p, week);
     final weekdays = _scheduleDays(days);
 
     final sessions = <PlannedSession>[];
     for (var i = 0; i < split.length; i++) {
-      final focus = split[i];
       sessions.add(_buildSession(
         p: p,
         week: week,
         index: i,
-        focus: focus,
+        focus: split[i],
         weekday: weekdays[i],
-        difficulty: difficulty,
+        difficulty: diff,
       ));
     }
 
@@ -38,7 +40,8 @@ class PlanEngine {
     );
   }
 
-  // ---- Frequency: how many sessions a week ----
+  // ── Frequency ────────────────────────────────────────────────────────────
+
   int _sessionsPerWeek(UserProfile p) {
     var base = switch (p.intensity) {
       WorkoutIntensity.easyStart => 3,
@@ -47,7 +50,6 @@ class PlanEngine {
       WorkoutIntensity.pushLimits => 6,
       null => 3,
     };
-    // Ease in detrained users regardless of ambition.
     switch (p.lastWorkout) {
       case WorkoutRecency.never:
       case WorkoutRecency.moreThanSixMonths:
@@ -60,19 +62,14 @@ class PlanEngine {
     return base.clamp(3, 6);
   }
 
-  // ---- Split: focus per session, scaled to frequency ----
-  List<String> _split(int days) {
-    switch (days) {
-      case 3:
-        return const ['Full Body', 'Full Body', 'Full Body'];
-      case 4:
-        return const ['Upper Body', 'Lower Body', 'Upper Body', 'Lower Body'];
-      case 5:
-        return const ['Push', 'Pull', 'Legs', 'Full Body', 'Core & Cardio'];
-      default: // 6
-        return const ['Push', 'Pull', 'Legs', 'Push', 'Pull', 'Legs'];
-    }
-  }
+  // ── Split ─────────────────────────────────────────────────────────────────
+
+  List<String> _split(int days) => switch (days) {
+        3 => const ['Full Body', 'Full Body', 'Full Body'],
+        4 => const ['Upper Body', 'Lower Body', 'Upper Body', 'Lower Body'],
+        5 => const ['Push', 'Pull', 'Legs', 'Full Body', 'Core & Cardio'],
+        _ => const ['Push', 'Pull', 'Legs', 'Push', 'Pull', 'Legs'],
+      };
 
   String _splitName(int days) => switch (days) {
         3 => 'Full Body',
@@ -81,7 +78,6 @@ class PlanEngine {
         _ => 'Push · Pull · Legs',
       };
 
-  /// Spread N sessions across the week (1=Mon … 7=Sun) with rest gaps.
   List<int> _scheduleDays(int days) => switch (days) {
         3 => const [1, 3, 5],
         4 => const [1, 2, 4, 5],
@@ -89,10 +85,15 @@ class PlanEngine {
         _ => const [1, 2, 3, 4, 5, 6],
       };
 
-  Difficulty _difficulty(UserProfile p) {
+  // ── Difficulty: adapts to both profile AND week (stage) ──────────────────
+
+  Difficulty _difficulty(UserProfile p, int week) {
     final detrained = p.lastWorkout == WorkoutRecency.never ||
         p.lastWorkout == WorkoutRecency.moreThanSixMonths;
-    if (detrained) return Difficulty.beginner;
+
+    // Week-based stage progression
+    if (detrained || week < 2) return Difficulty.beginner;
+    if (week < 4) return Difficulty.intermediate;
     if (p.intensity == WorkoutIntensity.pushLimits ||
         p.intensity == WorkoutIntensity.challenging) {
       return Difficulty.advanced;
@@ -100,7 +101,8 @@ class PlanEngine {
     return Difficulty.intermediate;
   }
 
-  // ---- Build one session ----
+  // ── Session builder ───────────────────────────────────────────────────────
+
   PlannedSession _buildSession({
     required UserProfile p,
     required int week,
@@ -114,37 +116,47 @@ class PlanEngine {
     final wantsMuscle = p.goals.contains(FitnessGoal.buildMuscle) ||
         p.desiredBodyShape == DesiredShape.muscular ||
         p.desiredBodyShape == DesiredShape.athletic;
-    final likes = p.activities.map(_activityToModality).toSet();
+    final wantsDumbbell =
+        p.activities.contains(Activity.homeFitness) && week >= 2;
 
-    // Target regions for this session's focus.
+    final likes = p.activities.map(_activityToModality).toSet();
     final regions = _regionsFor(focus);
+
+    // Adaptive main-block size: grows with the week (stage).
+    // Stage 1 (wk 0–1): 3 exercises; Stage 4 (wk 6+): 7 exercises.
+    final stageBonus = (week ~/ 2).clamp(0, 4);
+    final baseMain = 3 + stageBonus;
+    final mainCount = wantsMuscle ? baseMain + 1 : baseMain;
+
+    // HIIT finisher count also grows with the stage (fat-loss focused).
+    final finisherCount = wantsFatLoss ? 1 + (week ~/ 3) : 0;
 
     final picks = <Exercise>[];
 
-    // 1) Warm-up — always one cardio/mobility opener.
+    // 1. Warm-up
     picks.add(_pickWarmup(likes));
 
-    // 2) Main block — pull from the focus regions, biased by goal & preference.
-    final mainCount = wantsMuscle ? 5 : 4;
+    // 2. Main block
     picks.addAll(_pickMain(
       regions: regions,
       count: mainCount,
       likes: likes,
       preferCardio: wantsFatLoss,
-      rotate: week + index, // vary selection across weeks/sessions
+      rotate: week + index,
+      includeDumbbell: wantsDumbbell,
     ));
 
-    // 3) Finisher — a HIIT/cardio burst for fat-loss goals.
-    if (wantsFatLoss) {
-      picks.add(_pickFinisher(likes, week + index));
+    // 3. HIIT finishers
+    for (var f = 0; f < finisherCount; f++) {
+      picks.add(_pickFinisher(likes, week + index + f));
     }
 
-    // 4) Cool-down — a stretch/mobility close.
+    // 4. Cool-down
     picks.add(_pickCooldown(likes, week + index));
 
-    // De-dupe while preserving order, then tune volume.
-    final unique = <Exercise>[];
+    // De-dupe, tune volume
     final seen = <String>{};
+    final unique = <Exercise>[];
     for (final e in picks) {
       if (seen.add(e.name)) unique.add(e);
     }
@@ -162,6 +174,8 @@ class PlanEngine {
       weekday: weekday,
     );
   }
+
+  // ── Exercise selectors ────────────────────────────────────────────────────
 
   List<MuscleGroup> _regionsFor(String focus) => switch (focus) {
         'Push' => const [MuscleGroup.chest, MuscleGroup.shoulders, MuscleGroup.arms],
@@ -184,7 +198,7 @@ class PlanEngine {
       };
 
   ExerciseModality _activityToModality(Activity a) => switch (a) {
-        Activity.homeFitness => ExerciseModality.strength,
+        Activity.homeFitness => ExerciseModality.dumbbell,
         Activity.calisthenics => ExerciseModality.calisthenics,
         Activity.stretching => ExerciseModality.stretching,
         Activity.running => ExerciseModality.cardio,
@@ -194,9 +208,9 @@ class PlanEngine {
       };
 
   Exercise _pickWarmup(Set<ExerciseModality> likes) {
-    final cardio = ExerciseCatalog.byMuscle(MuscleGroup.cardio).toList();
-    cardio.sort((a, b) => _affinity(b, likes).compareTo(_affinity(a, likes)));
-    return cardio.first;
+    final pool = ExerciseCatalog.byMuscle(MuscleGroup.cardio).toList();
+    pool.sort((a, b) => _affinity(b, likes).compareTo(_affinity(a, likes)));
+    return pool.first;
   }
 
   List<Exercise> _pickMain({
@@ -205,19 +219,20 @@ class PlanEngine {
     required Set<ExerciseModality> likes,
     required bool preferCardio,
     required int rotate,
+    required bool includeDumbbell,
   }) {
-    // Gather candidates region by region so the session stays balanced.
     final result = <Exercise>[];
     var r = 0;
     var guard = 0;
-    while (result.length < count && guard < count * 4) {
+    while (result.length < count && guard < count * 6) {
       final region = regions[r % regions.length];
       final pool = ExerciseCatalog.byMuscle(region)
           .where((e) => e.modality != ExerciseModality.stretching)
+          .where((e) =>
+              includeDumbbell || e.modality != ExerciseModality.dumbbell)
           .toList();
       if (pool.isNotEmpty) {
         pool.sort((a, b) => _affinity(b, likes).compareTo(_affinity(a, likes)));
-        // Rotate the entry point so weeks/sessions don't repeat identically.
         final pick = pool[(rotate + r) % pool.length];
         if (!result.any((e) => e.name == pick.name)) result.add(pick);
       }
@@ -244,22 +259,20 @@ class PlanEngine {
     return pool[rotate % pool.length];
   }
 
-  /// Higher score = better fit for the user's preferred modalities.
   int _affinity(Exercise e, Set<ExerciseModality> likes) =>
       likes.contains(e.modality) ? 1 : 0;
 
-  /// Scale reps/duration for the goal and progress over weeks.
+  /// Scale reps/duration per goal and week (+10% per week, capped).
   Exercise _tune(Exercise e, {required bool wantsMuscle, required int week}) {
-    final progression = 1 + week * 0.1; // +10% volume per week
+    final progression = 1 + week * 0.08; // +8% per week (gentler than before)
     if (e.isTimed) {
-      final base = e.durationSec!;
-      final scaled = (base * progression).round();
-      return e.copyWith(durationSec: scaled.clamp(20, 120));
+      final scaled = (e.durationSec! * progression).round();
+      return e.copyWith(durationSec: scaled.clamp(15, 120));
     }
     final base = e.reps ?? 12;
-    // Hypertrophy stays in the 8–12 zone; endurance/fat-loss pushes reps up.
-    final goalAdj = wantsMuscle ? 0.9 : 1.15;
+    // Hypertrophy: stay 8–12; endurance/fat-loss: push reps higher.
+    final goalAdj = wantsMuscle ? 0.9 : 1.1;
     final scaled = (base * goalAdj * progression).round();
-    return e.copyWith(reps: scaled.clamp(6, 30));
+    return e.copyWith(reps: scaled.clamp(6, 35));
   }
 }

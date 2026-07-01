@@ -19,14 +19,18 @@ class OnboardingProvider extends ChangeNotifier {
   );
   UserProfile get profile => _profile;
 
+  bool _loaded = false;
+  bool get isLoaded => _loaded;
+
   /// Load a previously-saved profile at startup so a returning user (or a dev
   /// running with onboarding skipped) sees their real, personalised data.
   Future<void> _hydrate() async {
     final saved = await _storage.loadProfile();
     if (saved != null) {
       _profile = saved;
-      notifyListeners();
     }
+    _loaded = true;
+    notifyListeners();
   }
 
   void _update(UserProfile next) {

@@ -45,6 +45,11 @@ dependencies:
   liquid_glass_renderer: ^0.2.0-dev.4
   video_player: ^2.11.1
   video_player_win: ^3.2.2
+  firebase_core: ^3.13.0
+  cloud_firestore: ^5.6.0
+  firebase_auth: ^5.5.0
+  google_sign_in: ^6.2.1
+  share_plus: ^12.0.2
 
 dev_dependencies:
   flutter_test:

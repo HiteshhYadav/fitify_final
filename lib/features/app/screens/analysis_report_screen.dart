@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -8,143 +9,157 @@ import '../../../data/models/analysis.dart';
 import '../widgets/app_widgets.dart';
 import '../widgets/charts.dart';
 
-/// The flagship: a premium, data-driven report for an uploaded workout video.
 class AnalysisReportScreen extends StatelessWidget {
   const AnalysisReportScreen({super.key, required this.report});
   final AnalysisReport report;
 
+  Future<void> _share(BuildContext context) async {
+    final score = report.overallScore;
+    final grade = _grade(score);
+    final ex = report.exercise.label;
+    final reps = report.repCount != null
+        ? '${report.repCount} reps · '
+        : (report.holdSeconds != null ? '${report.holdSeconds}s hold · ' : '');
+    final text =
+        'My Fitify form analysis: $ex — $score/100 ($grade)\n$reps'
+        'Analyzed with the Fitify AI Coach.';
+    try {
+      final files = <XFile>[];
+      final vp = report.videoPath;
+      if (vp != null && File(vp).existsSync()) files.add(XFile(vp));
+      await SharePlus.instance.share(
+        ShareParams(
+          text: text,
+          subject: 'Fitify — $ex form analysis',
+          files: files.isEmpty ? null : files,
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Could not open share sheet: $e'),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+    }
+  }
+
+  List<Widget> get _statBadges => [
+        if (report.repCount != null)
+          _StatBadge(icon: Icons.repeat_rounded, label: '${report.repCount} Reps'),
+        if (report.holdSeconds != null)
+          _StatBadge(
+              icon: Icons.timer_outlined, label: '${report.holdSeconds}s Hold'),
+        if (report.avgRom != null && report.avgRom! > 0)
+          _StatBadge(
+              icon: Icons.straighten_rounded,
+              label: '${(report.avgRom! * 100).clamp(0, 100).round()}% ROM'),
+        if (report.avgTempo != null && report.avgTempo! > 0)
+          _StatBadge(
+              icon: Icons.speed_rounded,
+              label: '${report.avgTempo!.toStringAsFixed(1)}s tempo'),
+        if (report.symmetry != null)
+          _StatBadge(
+              icon: Icons.compare_arrows_rounded,
+              label: report.symmetry! <= 8
+                  ? 'Balanced L/R'
+                  : '${report.symmetry!.round()}° off L/R'),
+      ];
+
   @override
   Widget build(BuildContext context) {
     final scoreColor = _scoreColor(report.overallScore);
-    final labels = report.metrics.map((m) => m.label).toList();
-    final values = report.metrics.map((m) => m.score).toList();
+    final hasSignal = report.angleSignal.length >= 2;
+    final hasReps = report.romPerRep.isNotEmpty;
 
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 60),
           children: [
-            // ── HEADER ──────────────────────────────────────────────────────
+            // ── HEADER ─────────────────────────────────────────────────────
             Row(
               children: [
-                GestureDetector(
+                _RoundIconButton(
+                  icon: Icons.arrow_back_ios_new_rounded,
+                  color: AppColors.textSecondary,
                   onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceHighlight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 16, color: AppColors.textSecondary),
-                  ),
                 ),
                 const SizedBox(width: 14),
-                Text('Analysis Report', style: AppTextStyles.heading),
-                const Spacer(),
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHighlight,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(Icons.ios_share_rounded,
-                      size: 16, color: AppColors.textSecondary),
+                Expanded(
+                  child: Text('Analysis Report', style: AppTextStyles.heading),
+                ),
+                _RoundIconButton(
+                  icon: Icons.ios_share_rounded,
+                  color: AppColors.accent,
+                  onTap: () => _share(context),
                 ),
               ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 20),
 
-            // ── OVERALL SCORE HERO ──────────────────────────────────────────
+            // ── OVERLAY VIDEO (skeleton + reps + angle HUD) ────────────────
+            if (report.overlayVideoPath != null || report.videoPath != null) ...[
+              _VideoSection(
+                overlayPath: report.overlayVideoPath,
+                originalPath: report.videoPath,
+                isNetwork: report.overlayIsNetwork &&
+                    report.overlayVideoPath != null,
+                repCount: report.repCount,
+              ),
+              const SizedBox(height: 22),
+            ],
+
+            // ── SCORE HERO ─────────────────────────────────────────────────
             DarkCard(
-              padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // AI-detected exercise badge
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          AppColors.accent.withValues(alpha: 0.15),
-                          const Color(0xFFA855F7).withValues(alpha: 0.12),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: AppColors.accent.withValues(alpha: 0.3),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.auto_awesome_rounded,
-                            size: 13, color: Color(0xFFA855F7)),
-                        const SizedBox(width: 5),
-                        Text('AI Detected',
-                            style: AppTextStyles.caption.copyWith(
-                              color: const Color(0xFFA855F7),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 10,
-                            )),
-                        Container(
-                          width: 1,
-                          height: 10,
-                          margin: const EdgeInsets.symmetric(horizontal: 7),
-                          color: AppColors.accent.withValues(alpha: 0.3),
-                        ),
-                        Icon(report.exercise.icon,
-                            size: 13, color: AppColors.accent),
-                        const SizedBox(width: 5),
-                        Text(report.exercise.label,
-                            style: AppTextStyles.label.copyWith(
-                              color: AppColors.accent,
-                              fontSize: 13,
-                            )),
-                      ],
-                    ),
+                  _DetectedBadge(
+                    exercise: report.exercise,
+                    confidence: report.confidence,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(_date(report.createdAt),
+                      textAlign: TextAlign.center,
                       style: AppTextStyles.caption
                           .copyWith(color: AppColors.textTertiary)),
-                  const SizedBox(height: 24),
-
-                  // Big ring score
+                  const SizedBox(height: 22),
                   RingProgress(
                     value: report.overallScore / 100,
-                    size: 160,
+                    size: 156,
                     stroke: 14,
                     color: scoreColor,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Text('${report.overallScore}',
-                            style: AppTextStyles.display
-                                .copyWith(fontSize: 52, color: scoreColor)),
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.display.copyWith(
+                                fontSize: 50,
+                                height: 1.0,
+                                color: scoreColor)),
                         Text('/ 100',
-                            style: AppTextStyles.caption
-                                .copyWith(color: AppColors.textTertiary, fontSize: 12)),
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.caption.copyWith(
+                                color: AppColors.textTertiary, fontSize: 12)),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
-
-                  // Grade badge
+                  const SizedBox(height: 16),
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                     decoration: BoxDecoration(
                       color: scoreColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: scoreColor.withValues(alpha: 0.25),
-                      ),
+                      border:
+                          Border.all(color: scoreColor.withValues(alpha: 0.25)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -158,351 +173,255 @@ class AnalysisReportScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-
-                  // Rep / hold stat badges
-                  if (report.repCount != null || report.holdSeconds != null) ...[
-                    const SizedBox(height: 18),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        if (report.repCount != null) ...[
-                          _StatBadge(
-                            icon: Icons.repeat_rounded,
-                            label: '${report.repCount} Reps',
-                          ),
-                          const SizedBox(width: 10),
-                        ],
-                        if (report.holdSeconds != null)
-                          _StatBadge(
-                            icon: Icons.timer_outlined,
-                            label: '${report.holdSeconds}s Hold',
-                          ),
-                      ],
+                  if (_statBadges.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    // Equal-width 2-column grid so the left/right edges align and
+                    // the block reads as cleanly centered (no ragged wrap).
+                    LayoutBuilder(
+                      builder: (context, c) {
+                        const gap = 10.0;
+                        final w = (c.maxWidth - gap) / 2;
+                        return Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: gap,
+                          runSpacing: gap,
+                          children: [
+                            for (final b in _statBadges)
+                              SizedBox(width: w, child: b),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ],
               ),
             ),
-            const SizedBox(height: 26),
+            const SizedBox(height: 24),
 
-            // ── SKELETON OVERLAY VIDEO ──────────────────────────────────────
-            if (report.overlayVideoPath != null) ...[
+            // ── PERFORMANCE BREAKDOWN ──────────────────────────────────────
+            if (report.metrics.isNotEmpty) ...[
               _SectionLabel(
-                title: 'Form Skeleton Overlay',
-                subtitle: 'Pose tracking from your session',
-                icon: Icons.animation_rounded,
+                title: 'Performance Breakdown',
+                subtitle: 'Scored across ${report.metrics.length} form dimensions',
+                icon: Icons.analytics_rounded,
               ),
-              const SizedBox(height: 12),
-              OverlayVideoPlayer(videoPath: report.overlayVideoPath!),
-              const SizedBox(height: 26),
-            ],
-
-            // ── PERFORMANCE BREAKDOWN ───────────────────────────────────────
-            _SectionLabel(
-              title: 'Performance Breakdown',
-              subtitle: 'Scored across 5 form dimensions',
-              icon: Icons.analytics_rounded,
-            ),
-            const SizedBox(height: 12),
-
-            // Row 1: Radar + Horizontal bars
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final halfW = (constraints.maxWidth - 12) / 2;
-                return Column(
-                  children: [
-                    // TOP ROW: Radar | Metric Scores
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Radar chart card
-                        SizedBox(
-                          width: halfW,
-                          child: DarkCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(6),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.accent.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Icon(Icons.radar_rounded,
-                                          size: 14, color: AppColors.accent),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text('Radar',
-                                        style: AppTextStyles.label.copyWith(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 12)),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                RadarChart(
-                                  labels: labels,
-                                  values: values,
-                                  size: halfW - 28,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        // Horizontal bars card
-                        SizedBox(
-                          width: halfW,
-                          child: DarkCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(6),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.success.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(Icons.bar_chart_rounded,
-                                          size: 14, color: AppColors.success),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text('Scores',
-                                        style: AppTextStyles.label.copyWith(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 12)),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                HorizontalBarChart(
-                                  labels: labels,
-                                  values: values,
-                                  height: halfW - 28,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+              const SizedBox(height: 14),
+              _ChartCard(
+                title: 'Form Radar',
+                icon: Icons.radar_rounded,
+                onExpand: () => _zoom(
+                  context,
+                  'Form Radar',
+                  (w) => RadarChart(
+                    labels: report.metrics.map((m) => m.label).toList(),
+                    values: report.metrics.map((m) => m.score).toList(),
+                    size: w,
+                  ),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, c) => Center(
+                    child: RadarChart(
+                      labels: report.metrics.map((m) => m.label).toList(),
+                      values: report.metrics.map((m) => m.score).toList(),
+                      size: c.maxWidth - 36,
                     ),
-                    const SizedBox(height: 12),
-
-                    // BOTTOM ROW: Ring gauge | Vertical bars
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Concentric rings card
-                        SizedBox(
-                          width: halfW,
-                          child: DarkCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(6),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFA855F7).withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(Icons.radio_button_checked_rounded,
-                                          size: 14, color: Color(0xFFA855F7)),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text('Ring Gauge',
-                                        style: AppTextStyles.label.copyWith(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 12)),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                Center(
-                                  child: ConcentricRingsChart(
-                                    labels: labels,
-                                    values: values,
-                                    size: halfW - 40,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                // Compact ring legend
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 4,
-                                  alignment: WrapAlignment.center,
-                                  children: [
-                                    for (var i = 0; i < labels.length; i++)
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Container(
-                                            width: 7,
-                                            height: 7,
-                                            decoration: BoxDecoration(
-                                              color: ConcentricRingsChart.ringColors[
-                                                  i % ConcentricRingsChart.ringColors.length],
-                                              shape: BoxShape.circle,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Text(labels[i].split(' ').first,
-                                              style: AppTextStyles.caption.copyWith(
-                                                fontSize: 8,
-                                                color: AppColors.textTertiary,
-                                              )),
-                                        ],
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        // Vertical bars card
-                        SizedBox(
-                          width: halfW,
-                          child: DarkCard(
-                            padding: const EdgeInsets.all(14),
-                            child: Column(
-                              children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.all(6),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.warning.withValues(alpha: 0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: const Icon(Icons.equalizer_rounded,
-                                          size: 14, color: AppColors.warning),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Text('Distribution',
-                                        style: AppTextStyles.label.copyWith(
-                                            color: AppColors.textSecondary,
-                                            fontSize: 12)),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                VerticalBarChart(
-                                  labels: labels,
-                                  values: values,
-                                  height: halfW - 70,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 12),
-
-            // Per-metric progress bars
-            DarkCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < report.metrics.length; i++) ...[
-                    _MetricBar(metric: report.metrics[i]),
-                    if (i < report.metrics.length - 1)
-                      Divider(
-                        height: 24,
-                        color: AppColors.border,
-                        thickness: 0.5,
-                      ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 26),
-
-            // ── IMPROVEMENT TREND ───────────────────────────────────────────
-            _SectionLabel(
-              title: 'Improvement Trend',
-              subtitle: 'Last 5 sessions',
-              icon: Icons.trending_up_rounded,
-            ),
-            const SizedBox(height: 12),
-            DarkCard(
-              child: SizedBox(
-                height: 110,
-                child: CustomPaint(
-                  size: const Size(double.infinity, 110),
-                  painter: _TrendPainter(report.overallScore),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 26),
-
-            // ── DETECTED ISSUES ─────────────────────────────────────────────
-            _SectionLabel(
-              title: 'Detected Issues',
-              subtitle: 'Form problems flagged by AI',
-              icon: Icons.warning_amber_rounded,
-            ),
-            const SizedBox(height: 12),
-            for (final issue in report.issues) _IssueRow(issue: issue),
-            const SizedBox(height: 10),
-
-            // ── RECOMMENDATIONS ─────────────────────────────────────────────
-            _SectionLabel(
-              title: 'Recommendations',
-              subtitle: 'What to work on next',
-              icon: Icons.lightbulb_outline_rounded,
-            ),
-            const SizedBox(height: 12),
-            DarkCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < report.recommendations.length; i++) ...[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          margin: const EdgeInsets.only(top: 2),
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppColors.success.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Icon(Icons.check_rounded,
-                              color: AppColors.success, size: 14),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(report.recommendations[i],
-                              style: AppTextStyles.body.copyWith(
-                                  color: AppColors.textPrimary, fontSize: 14.5)),
-                        ),
-                      ],
-                    ),
-                    if (i < report.recommendations.length - 1)
-                      Divider(
-                        height: 22,
-                        color: AppColors.border,
-                        thickness: 0.5,
-                      ),
+              const SizedBox(height: 12),
+              DarkCard(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < report.metrics.length; i++) ...[
+                      _MetricBar(metric: report.metrics[i]),
+                      if (i < report.metrics.length - 1)
+                        Divider(
+                            height: 24,
+                            color: AppColors.border,
+                            thickness: 0.5),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
+              const SizedBox(height: 24),
+            ],
+
+            // ── MOTION ANALYSIS (real per-clip data) ───────────────────────
+            if (hasSignal || hasReps) ...[
+              _SectionLabel(
+                title: 'Motion Analysis',
+                subtitle: 'Measured frame-by-frame from your clip',
+                icon: Icons.show_chart_rounded,
+              ),
+              const SizedBox(height: 14),
+              if (hasSignal)
+                _ChartCard(
+                  title: report.signalUnit == null
+                      ? 'Joint Angle Over Time'
+                      : '${_titleCase(report.signalUnit!)} Over Time',
+                  icon: Icons.timeline_rounded,
+                  onExpand: () => _zoom(
+                    context,
+                    'Angle Over Time',
+                    (_) => SignalLineChart(
+                        values: report.angleSignal, height: 240),
+                  ),
+                  child: SignalLineChart(
+                      values: report.angleSignal, height: 150),
+                ),
+              if (hasSignal && hasReps) const SizedBox(height: 12),
+              if (hasReps)
+                _ChartCard(
+                  title: 'Range of Motion per Rep',
+                  icon: Icons.bar_chart_rounded,
+                  onExpand: () => _zoom(
+                    context,
+                    'Range of Motion per Rep',
+                    (_) => RepBarChart(
+                        values: report.romPerRep,
+                        suffix: '%',
+                        color: AppColors.accent,
+                        height: 240),
+                  ),
+                  child: RepBarChart(
+                      values: report.romPerRep,
+                      suffix: '%',
+                      color: AppColors.accent,
+                      height: 140),
+                ),
+              if (hasReps && report.tempoPerRep.isNotEmpty)
+                const SizedBox(height: 12),
+              if (report.tempoPerRep.isNotEmpty)
+                _ChartCard(
+                  title: 'Tempo per Rep',
+                  icon: Icons.speed_rounded,
+                  onExpand: () => _zoom(
+                    context,
+                    'Tempo per Rep (seconds)',
+                    (_) => RepBarChart(
+                        values: report.tempoPerRep,
+                        suffix: 's',
+                        color: const Color(0xFF3B82FF),
+                        height: 240),
+                  ),
+                  child: RepBarChart(
+                      values: report.tempoPerRep,
+                      suffix: 's',
+                      color: const Color(0xFF3B82FF),
+                      height: 140),
+                ),
+              const SizedBox(height: 24),
+            ],
+
+            // ── DETECTED ISSUES ────────────────────────────────────────────
+            if (report.issues.isNotEmpty) ...[
+              _SectionLabel(
+                title: 'Detected Issues',
+                subtitle: 'Form problems flagged by the model',
+                icon: Icons.warning_amber_rounded,
+              ),
+              const SizedBox(height: 14),
+              for (final issue in report.issues) _IssueRow(issue: issue),
+              const SizedBox(height: 12),
+            ],
+
+            // ── RECOMMENDATIONS ────────────────────────────────────────────
+            if (report.recommendations.isNotEmpty) ...[
+              _SectionLabel(
+                title: 'Recommendations',
+                subtitle: 'What to work on next',
+                icon: Icons.lightbulb_outline_rounded,
+              ),
+              const SizedBox(height: 14),
+              DarkCard(
+                child: Column(
+                  children: [
+                    for (var i = 0;
+                        i < report.recommendations.length;
+                        i++) ...[
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: AppColors.success.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Icon(Icons.check_rounded,
+                                color: AppColors.success, size: 14),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(report.recommendations[i],
+                                style: AppTextStyles.body.copyWith(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 14.5)),
+                          ),
+                        ],
+                      ),
+                      if (i < report.recommendations.length - 1)
+                        Divider(
+                            height: 22,
+                            color: AppColors.border,
+                            thickness: 0.5),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
+  // Opens a chart at a larger size in a dialog.
+  void _zoom(BuildContext context, String title,
+      Widget Function(double width) builder) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.72),
+      builder: (ctx) {
+        final w = MediaQuery.of(ctx).size.width - 72;
+        return Dialog(
+          backgroundColor: AppColors.surface,
+          insetPadding: const EdgeInsets.all(16),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(title,
+                          style: AppTextStyles.title.copyWith(fontSize: 16)),
+                    ),
+                    _RoundIconButton(
+                      icon: Icons.close_rounded,
+                      color: AppColors.textSecondary,
+                      onTap: () => Navigator.of(ctx).pop(),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                SizedBox(width: w, child: Center(child: builder(w))),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   String _date(DateTime d) {
     const m = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan','Feb','Mar','Apr','May','Jun',
+      'Jul','Aug','Sep','Oct','Nov','Dec'
     ];
     return '${m[d.month - 1]} ${d.day}, ${d.year}';
   }
@@ -522,8 +441,193 @@ class AnalysisReportScreen extends StatelessWidget {
   }
 }
 
+String _titleCase(String s) => s
+    .split(' ')
+    .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
+    .join(' ');
+
 // ─────────────────────────────────────────────────────────────────────────────
-// Reusable section label with icon + subtitle
+// Small round icon button (header + dialogs)
+// ─────────────────────────────────────────────────────────────────────────────
+class _RoundIconButton extends StatelessWidget {
+  const _RoundIconButton(
+      {required this.icon, required this.color, required this.onTap});
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 36,
+        height: 36,
+        decoration: BoxDecoration(
+          color: AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(icon, size: 16, color: color),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AI-detected badge with confidence
+// ─────────────────────────────────────────────────────────────────────────────
+class _DetectedBadge extends StatelessWidget {
+  const _DetectedBadge({required this.exercise, this.confidence});
+  final AnalyzableExercise exercise;
+  final double? confidence;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.accent.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.accent.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.auto_awesome_rounded,
+              size: 13, color: Color(0xFFA855F7)),
+          const SizedBox(width: 5),
+          Text('AI Detected · ',
+              style: AppTextStyles.caption.copyWith(
+                color: const Color(0xFFA855F7),
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+              )),
+          Icon(exercise.icon, size: 13, color: AppColors.accent),
+          const SizedBox(width: 4),
+          Text(exercise.label,
+              style: AppTextStyles.label
+                  .copyWith(color: AppColors.accent, fontSize: 13)),
+          if (confidence != null) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: AppColors.accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text('${(confidence! * 100).round()}%',
+                  style: AppTextStyles.caption.copyWith(
+                      color: AppColors.accent,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Chart card with a tap-to-expand affordance
+// ─────────────────────────────────────────────────────────────────────────────
+class _ChartCard extends StatelessWidget {
+  const _ChartCard({
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.onExpand,
+  });
+  final String title;
+  final IconData icon;
+  final Widget child;
+  final VoidCallback? onExpand;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onExpand,
+      child: DarkCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 14, color: AppColors.accent),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(title,
+                      style: AppTextStyles.label.copyWith(
+                          color: AppColors.textSecondary, fontSize: 13)),
+                ),
+                if (onExpand != null)
+                  Icon(Icons.open_in_full_rounded,
+                      size: 14,
+                      color: AppColors.textTertiary.withValues(alpha: 0.8)),
+              ],
+            ),
+            const SizedBox(height: 16),
+            child,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Video section — overlay (skeleton+reps+angle HUD) or original
+// ─────────────────────────────────────────────────────────────────────────────
+class _VideoSection extends StatelessWidget {
+  const _VideoSection({
+    this.overlayPath,
+    this.originalPath,
+    this.isNetwork = false,
+    this.repCount,
+  });
+  final String? overlayPath;
+  final String? originalPath;
+  final bool isNetwork;
+  final int? repCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final showOverlay = overlayPath != null;
+    final path = overlayPath ?? originalPath;
+    if (path == null) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionLabel(
+          title: showOverlay ? 'Skeleton Overlay' : 'Your Video',
+          subtitle: showOverlay
+              ? 'Live rep counter + joint-angle tracking'
+              : 'Review your recorded set',
+          icon: Icons.play_circle_outline_rounded,
+        ),
+        const SizedBox(height: 14),
+        OverlayVideoPlayer(
+          key: ValueKey(path),
+          videoPath: path,
+          isNetwork: showOverlay && isNetwork,
+          repCount: repCount,
+        ),
+      ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Section label
 // ─────────────────────────────────────────────────────────────────────────────
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel({
@@ -548,15 +652,17 @@ class _SectionLabel extends StatelessWidget {
           child: Icon(icon, size: 16, color: AppColors.accent),
         ),
         const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: AppTextStyles.title.copyWith(fontSize: 15.5)),
-            const SizedBox(height: 1),
-            Text(subtitle,
-                style: AppTextStyles.caption
-                    .copyWith(color: AppColors.textTertiary, fontSize: 11)),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: AppTextStyles.title.copyWith(fontSize: 15.5)),
+              const SizedBox(height: 1),
+              Text(subtitle,
+                  style: AppTextStyles.caption.copyWith(
+                      color: AppColors.textTertiary, fontSize: 11)),
+            ],
+          ),
         ),
       ],
     );
@@ -564,7 +670,7 @@ class _SectionLabel extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Small icon + text stat badge (reps / hold duration)
+// Stat badge
 // ─────────────────────────────────────────────────────────────────────────────
 class _StatBadge extends StatelessWidget {
   const _StatBadge({required this.icon, required this.label});
@@ -574,20 +680,24 @@ class _StatBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: AppColors.accent.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.accent.withValues(alpha: 0.18)),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(icon, color: AppColors.accent, size: 15),
           const SizedBox(width: 6),
-          Text(label,
-              style: AppTextStyles.label
-                  .copyWith(color: AppColors.accent, fontSize: 13)),
+          Flexible(
+            child: Text(label,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.label
+                    .copyWith(color: AppColors.accent, fontSize: 13)),
+          ),
         ],
       ),
     );
@@ -595,11 +705,18 @@ class _StatBadge extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Skeleton overlay video player (in-app playback)
+// Video player with rep counter overlay (file OR network URL)
 // ─────────────────────────────────────────────────────────────────────────────
 class OverlayVideoPlayer extends StatefulWidget {
   final String videoPath;
-  const OverlayVideoPlayer({super.key, required this.videoPath});
+  final bool isNetwork;
+  final int? repCount;
+  const OverlayVideoPlayer({
+    super.key,
+    required this.videoPath,
+    this.isNetwork = false,
+    this.repCount,
+  });
 
   @override
   State<OverlayVideoPlayer> createState() => _OverlayVideoPlayerState();
@@ -613,20 +730,17 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.file(File(widget.videoPath))
-      ..initialize().then((_) {
-        if (!mounted) return;
-        setState(() {
-          _initialized = true;
-        });
-        _controller.setLooping(true);
-        _controller.play();
-      }).catchError((error) {
-        if (!mounted) return;
-        setState(() {
-          _error = error.toString();
-        });
-      });
+    _controller = widget.isNetwork
+        ? VideoPlayerController.networkUrl(Uri.parse(widget.videoPath))
+        : VideoPlayerController.file(File(widget.videoPath));
+    _controller.initialize().then((_) {
+      if (!mounted) return;
+      setState(() => _initialized = true);
+      _controller.setLooping(true);
+    }).catchError((Object error) {
+      if (!mounted) return;
+      setState(() => _error = error.toString());
+    });
   }
 
   @override
@@ -641,87 +755,158 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
       return Container(
         height: 200,
         decoration: BoxDecoration(
-          color: Colors.black26,
-          borderRadius: BorderRadius.circular(16),
+          color: AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(20),
         ),
         alignment: Alignment.center,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            'Error loading skeleton video:\n$_error',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline_rounded,
+                color: AppColors.danger, size: 32),
+            const SizedBox(height: 8),
+            Text('Could not load video',
+                style: AppTextStyles.label.copyWith(color: AppColors.danger)),
+          ],
         ),
       );
     }
 
     if (!_initialized) {
-      return const SizedBox(
+      return Container(
         height: 200,
-        child: Center(
-          child: CircularProgressIndicator(),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceElevated,
+          borderRadius: BorderRadius.circular(20),
         ),
+        alignment: Alignment.center,
+        child: const CircularProgressIndicator(),
       );
     }
 
     return Column(
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: AspectRatio(
-            aspectRatio: _controller.value.aspectRatio,
-            child: VideoPlayer(_controller),
-          ),
-        ),
-        const SizedBox(height: 12),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            GestureDetector(
-              onTap: () {
-                setState(() {
-                  _controller.value.isPlaying
-                      ? _controller.pause()
-                      : _controller.play();
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(20),
+        GestureDetector(
+          onTap: () => setState(() {
+            _controller.value.isPlaying
+                ? _controller.pause()
+                : _controller.play();
+          }),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                AspectRatio(
+                  aspectRatio: _controller.value.aspectRatio,
+                  child: VideoPlayer(_controller),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _controller.value.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      color: AppColors.accent,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      _controller.value.isPlaying ? 'Pause' : 'Play',
-                      style: AppTextStyles.label.copyWith(
-                        color: AppColors.accent,
-                        fontSize: 14,
+                if (widget.repCount != null)
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: AppColors.accent.withValues(alpha: 0.4)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.repeat_rounded,
+                              color: AppColors.accent, size: 14),
+                          const SizedBox(width: 4),
+                          Text('${widget.repCount} reps',
+                              style: AppTextStyles.label.copyWith(
+                                  color: Colors.white, fontSize: 13)),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
+                ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: _controller,
+                  builder: (_, val, _) => AnimatedOpacity(
+                    opacity: val.isPlaying ? 0 : 0.85,
+                    duration: const Duration(milliseconds: 200),
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.play_arrow_rounded,
+                          color: Colors.white, size: 32),
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        ValueListenableBuilder<VideoPlayerValue>(
+          valueListenable: _controller,
+          builder: (_, val, _) {
+            final pos = val.position.inMilliseconds.toDouble();
+            final dur = val.duration.inMilliseconds.toDouble();
+            return Column(
+              children: [
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3,
+                    thumbShape:
+                        const RoundSliderThumbShape(enabledThumbRadius: 6),
+                    overlayShape:
+                        const RoundSliderOverlayShape(overlayRadius: 14),
+                    activeTrackColor: AppColors.accent,
+                    inactiveTrackColor: AppColors.surfaceHighlight,
+                    thumbColor: AppColors.accent,
+                    overlayColor: AppColors.accent.withValues(alpha: 0.15),
+                  ),
+                  child: Slider(
+                    value: dur > 0 ? pos.clamp(0, dur) : 0,
+                    min: 0,
+                    max: dur > 0 ? dur : 1,
+                    onChanged: (v) =>
+                        _controller.seekTo(Duration(milliseconds: v.toInt())),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(_fmt(val.position),
+                          style: AppTextStyles.caption.copyWith(
+                              color: AppColors.textTertiary, fontSize: 11)),
+                      Text(_fmt(val.duration),
+                          style: AppTextStyles.caption.copyWith(
+                              color: AppColors.textTertiary, fontSize: 11)),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ],
     );
   }
+
+  String _fmt(Duration d) {
+    final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$m:$s';
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Per-metric progress bar row
+// Metric bar row
 // ─────────────────────────────────────────────────────────────────────────────
 class _MetricBar extends StatelessWidget {
   const _MetricBar({required this.metric});
@@ -737,19 +922,18 @@ class _MetricBar extends StatelessWidget {
           children: [
             Expanded(
               child: Text(metric.label,
-                  style: AppTextStyles.label
-                      .copyWith(color: AppColors.textSecondary, fontSize: 13.5)),
+                  style: AppTextStyles.label.copyWith(
+                      color: AppColors.textPrimary, fontSize: 13.5)),
             ),
             Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: c.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text('${metric.score}',
-                  style: AppTextStyles.label
-                      .copyWith(color: c, fontSize: 12, fontWeight: FontWeight.w700)),
+                  style: AppTextStyles.label.copyWith(
+                      color: c, fontSize: 12, fontWeight: FontWeight.w700)),
             ),
           ],
         ),
@@ -760,9 +944,9 @@ class _MetricBar extends StatelessWidget {
             tween: Tween(begin: 0, end: metric.score / 100),
             duration: const Duration(milliseconds: 700),
             curve: Curves.easeOut,
-            builder: (context, v, _) => LinearProgressIndicator(
+            builder: (_, v, _) => LinearProgressIndicator(
               value: v,
-              minHeight: 7,
+              minHeight: 8,
               backgroundColor: AppColors.surfaceHighlight,
               valueColor: AlwaysStoppedAnimation(c),
             ),
@@ -787,9 +971,9 @@ class _IssueRow extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: AppColors.surfaceElevated,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: c.withValues(alpha: 0.25)),
       ),
       child: Row(
         children: [
@@ -814,98 +998,13 @@ class _IssueRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(issue.severity,
-                style: AppTextStyles.caption
-                    .copyWith(color: c, fontWeight: FontWeight.w700, fontSize: 11)),
+                style: AppTextStyles.caption.copyWith(
+                    color: c, fontWeight: FontWeight.w700, fontSize: 11)),
           ),
         ],
       ),
     );
   }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Trend line painter
-// ─────────────────────────────────────────────────────────────────────────────
-class _TrendPainter extends CustomPainter {
-  _TrendPainter(this.latest);
-  final int latest;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final gridPaint = Paint()
-      ..color = AppColors.border
-      ..strokeWidth = 0.6;
-
-    // Horizontal grid lines
-    for (var i = 0; i <= 4; i++) {
-      final y = size.height * i / 4;
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    final scores = [62, 68, 71, 78, latest];
-    final path = Path();
-    final fill = Path();
-
-    for (var i = 0; i < scores.length; i++) {
-      final x = size.width * i / (scores.length - 1);
-      final y = size.height * (1 - (scores[i] - 50) / 50).clamp(0.0, 1.0);
-      if (i == 0) {
-        path.moveTo(x, y);
-        fill.moveTo(x, size.height);
-        fill.lineTo(x, y);
-      } else {
-        path.lineTo(x, y);
-        fill.lineTo(x, y);
-      }
-    }
-    fill.lineTo(size.width, size.height);
-    fill.close();
-
-    // Gradient fill
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [
-            AppColors.accent.withValues(alpha: 0.22),
-            AppColors.accent.withValues(alpha: 0.0),
-          ],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ).createShader(Offset.zero & size),
-    );
-
-    // Line stroke
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = AppColors.accent,
-    );
-
-    // Data point dots
-    for (var i = 0; i < scores.length; i++) {
-      final x = size.width * i / (scores.length - 1);
-      final y = size.height * (1 - (scores[i] - 50) / 50).clamp(0.0, 1.0);
-      canvas.drawCircle(Offset(x, y), i == scores.length - 1 ? 5 : 3,
-          Paint()..color = AppColors.accent);
-      if (i == scores.length - 1) {
-        canvas.drawCircle(
-          Offset(x, y),
-          9,
-          Paint()
-            ..color = AppColors.accent.withValues(alpha: 0.2)
-            ..style = PaintingStyle.fill,
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 Color _scoreColor(int s) {

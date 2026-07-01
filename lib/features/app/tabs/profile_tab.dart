@@ -60,16 +60,7 @@ class ProfileTab extends StatelessWidget {
                 // Top section: Name & Avatar & Edit.
                 Row(
                   children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.surfaceElevated,
-                      ),
-                      child: Icon(Icons.person_rounded,
-                          size: 32, color: AppColors.textSecondary),
-                    ),
+                    _AvatarButton(name: name),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
@@ -250,41 +241,8 @@ class ProfileTab extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          // Achievements box.
-          GestureDetector(
-            onTap: () => _showAchievementsBottomSheet(context),
-            child: DarkCard(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: AppColors.warning.withValues(alpha: 0.12),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.emoji_events_rounded, color: AppColors.warning, size: 22),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Achievements', style: AppTextStyles.label.copyWith(fontSize: 15)),
-                        const SizedBox(height: 2),
-                        Text(
-                          '3 Badges Unlocked · Tap to view upcoming',
-                          style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right_rounded, color: AppColors.textTertiary, size: 24),
-                ],
-              ),
-            ),
-          ),
+          // Badges / Achievements section
+          _BadgesSection(onSeeAll: () => _showAchievementsBottomSheet(context)),
           const SizedBox(height: 24),
           Text('Weight Progress', style: AppTextStyles.heading),
           const SizedBox(height: 12),
@@ -384,16 +342,48 @@ class ProfileTab extends StatelessWidget {
             reports: reports,
           ),
           const SizedBox(height: 24),
-          Text('Analysis History', style: AppTextStyles.heading),
+          // Recent analyses — max 3, with "See All" link
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('Recent Analyses', style: AppTextStyles.heading),
+              if (reports.length > 3)
+                GestureDetector(
+                  onTap: () => _showAllAnalyses(context, reports),
+                  child: Text('See All',
+                      style: AppTextStyles.label.copyWith(
+                        color: AppColors.accent,
+                        fontWeight: FontWeight.w600,
+                      )),
+                ),
+            ],
+          ),
           const SizedBox(height: 12),
           if (reports.isEmpty)
             DarkCard(
-              child: Text('No analyses yet — upload a video in Analyze.',
-                  style: AppTextStyles.body
-                      .copyWith(color: AppColors.textTertiary)),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentMuted,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(Icons.videocam_off_rounded,
+                        color: AppColors.textTertiary, size: 22),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text('No analyses yet',
+                        style: AppTextStyles.body
+                            .copyWith(color: AppColors.textTertiary)),
+                  ),
+                ],
+              ),
             )
           else
-            for (final r in reports) _HistoryRow(report: r),
+            for (final r in reports.take(3)) _HistoryRow(report: r),
         ],
       ),
     );
@@ -491,6 +481,59 @@ class ProfileTab extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  void _showAllAnalyses(BuildContext context, List<AnalysisReport> reports) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.6,
+        maxChildSize: 0.92,
+        builder: (_, scroll) => SafeArea(
+          child: Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.only(top: 12, bottom: 8),
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceHighlight,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Row(
+                  children: [
+                    Text('All Analyses',
+                        style: AppTextStyles.heading.copyWith(fontSize: 20)),
+                    const Spacer(),
+                    Text('${reports.length} total',
+                        style: AppTextStyles.caption
+                            .copyWith(color: AppColors.textTertiary)),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.separated(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  itemCount: reports.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => _HistoryRow(report: reports[i]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -947,6 +990,199 @@ class _HistorySectionCard extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Editable avatar button — initials + camera edit overlay
+// ─────────────────────────────────────────────────────────────────────────────
+class _AvatarButton extends StatelessWidget {
+  const _AvatarButton({required this.name});
+  final String name;
+
+  String get _initials {
+    final parts = name.trim().split(' ');
+    if (parts.isEmpty || parts.first.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Profile photo editing coming soon.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      ),
+      child: Stack(
+        children: [
+          Container(
+            width: 60,
+            height: 60,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [AppColors.accent, const Color(0xFF1A56DB)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              _initials,
+              style: AppTextStyles.heading.copyWith(
+                  color: Colors.white, fontSize: 22, letterSpacing: 0.5),
+            ),
+          ),
+          Positioned(
+            bottom: 0,
+            right: 0,
+            child: Container(
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                color: AppColors.surfaceElevated,
+                shape: BoxShape.circle,
+                border: Border.all(color: AppColors.background, width: 1.5),
+              ),
+              child: Icon(Icons.camera_alt_rounded,
+                  size: 11, color: AppColors.textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Apple Fitness-style badges horizontal scroll strip
+// ─────────────────────────────────────────────────────────────────────────────
+class _BadgesSection extends StatelessWidget {
+  const _BadgesSection({required this.onSeeAll});
+  final VoidCallback onSeeAll;
+
+  @override
+  Widget build(BuildContext context) {
+    const badges = _allBadges;
+    final earned = badges.where((b) => b.unlocked).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Text('Achievements', style: AppTextStyles.heading),
+            const Spacer(),
+            GestureDetector(
+              onTap: onSeeAll,
+              child: Text('See All',
+                  style: AppTextStyles.label.copyWith(
+                      color: AppColors.accent, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '$earned of ${badges.length} earned',
+          style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: 110,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: badges.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (_, i) => _BadgeTile(badge: badges[i]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  static const _allBadges = [
+    _BadgeData(icon: Icons.flag_rounded, label: 'First Step', color: Color(0xFF3B82FF), unlocked: true, progress: 1.0),
+    _BadgeData(icon: Icons.local_fire_department_rounded, label: '5-Day Streak', color: Color(0xFFF59E0B), unlocked: true, progress: 1.0),
+    _BadgeData(icon: Icons.verified_rounded, label: 'Form Master', color: Color(0xFF10B981), unlocked: true, progress: 1.0),
+    _BadgeData(icon: Icons.local_fire_department_rounded, label: '10-Day Streak', color: Color(0xFFF59E0B), unlocked: false, progress: 0.5),
+    _BadgeData(icon: Icons.emoji_events_rounded, label: 'Elite Athlete', color: Color(0xFFA855F7), unlocked: false, progress: 0.2),
+    _BadgeData(icon: Icons.analytics_rounded, label: 'Analysis Pro', color: Color(0xFF06B6D4), unlocked: false, progress: 0.3),
+  ];
+}
+
+class _BadgeData {
+  const _BadgeData({required this.icon, required this.label, required this.color, required this.unlocked, required this.progress});
+  final IconData icon;
+  final String label;
+  final Color color;
+  final bool unlocked;
+  final double progress;
+}
+
+class _BadgeTile extends StatelessWidget {
+  const _BadgeTile({required this.badge});
+  final _BadgeData badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 82,
+      child: Column(
+        children: [
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                width: 72,
+                height: 72,
+                child: CircularProgressIndicator(
+                  value: badge.progress,
+                  strokeWidth: 4,
+                  backgroundColor: badge.color.withValues(alpha: badge.unlocked ? 0.15 : 0.08),
+                  valueColor: AlwaysStoppedAnimation(badge.unlocked ? badge.color : badge.color.withValues(alpha: 0.3)),
+                ),
+              ),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: badge.unlocked ? badge.color.withValues(alpha: 0.14) : AppColors.surfaceElevated,
+                  border: badge.unlocked ? Border.all(color: badge.color.withValues(alpha: 0.3), width: 1) : null,
+                ),
+                child: Icon(badge.icon, color: badge.unlocked ? badge.color : AppColors.textTertiary.withValues(alpha: 0.4), size: 26),
+              ),
+              if (!badge.unlocked)
+                Positioned(
+                  bottom: 6, right: 6,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceElevated,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+                    ),
+                    child: Icon(Icons.lock_rounded, size: 8, color: AppColors.textTertiary),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            badge.label,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: AppTextStyles.caption.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: badge.unlocked ? AppColors.textPrimary : AppColors.textTertiary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
