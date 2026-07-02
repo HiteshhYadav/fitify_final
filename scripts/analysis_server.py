@@ -290,7 +290,14 @@ def analyze_endpoint():
 def video(job_id):
     path = _JOBS.get(job_id)
     if not path or not os.path.exists(path):
-        abort(404)
+        # _JOBS is in-memory; after a server restart, fall back to the file on
+        # disk so overlay videos in older reports keep playing.
+        safe = "".join(c for c in job_id if c.isalnum())
+        candidate = os.path.join(OUT_DIR, f"{safe}.mp4")
+        if safe and os.path.exists(candidate):
+            path = candidate
+        else:
+            abort(404)
     return send_file(path, mimetype="video/mp4", conditional=True)
 
 

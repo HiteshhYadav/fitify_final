@@ -33,9 +33,10 @@ class LiquidPanel extends StatelessWidget {
       shape: LiquidRoundedSuperellipse(borderRadius: radius),
       glassContainsChild: false,
       settings: LiquidGlassSettings(
-        glassColor: base.withValues(alpha: dark ? 0.08 : 0.34),
+        // Light needs a heavier frost or dock labels sit on raw background.
+        glassColor: base.withValues(alpha: dark ? 0.08 : 0.52),
         thickness: dark ? 16 : 14,
-        blur: dark ? 5 : 10,
+        blur: dark ? 5 : 12,
         refractiveIndex: 1.4,
         lightAngle: -0.45 * 3.1415926,
         lightIntensity: dark ? 1.0 : 0.8,
@@ -161,9 +162,11 @@ class GlassSurface extends StatelessWidget {
   // Frosted translucent glass for light mode.
   Widget _buildLight() {
     final base = tint ?? Colors.white;
-    final fill = opacity ?? 0.42;
-    final fillTop = (fill + 0.10).clamp(0.0, 1.0);
-    final fillBottom = (fill - 0.08).clamp(0.0, 1.0);
+    // Opaque enough that text keeps contrast over the colour blobs; the blur
+    // still lets the background tint through at the edges.
+    final fill = opacity ?? 0.66;
+    final fillTop = (fill + 0.12).clamp(0.0, 1.0);
+    final fillBottom = (fill - 0.06).clamp(0.0, 1.0);
     final sheen = Colors.white.withValues(alpha: 0.55);
 
     return Container(
@@ -194,9 +197,11 @@ class GlassSurface extends StatelessWidget {
                   base.withValues(alpha: fillBottom),
                 ],
               ),
+              // A soft slate edge (not white-on-white) so cards separate from
+              // the pale background.
               border: border
                   ? Border.all(
-                      color: Colors.white.withValues(alpha: 0.55), width: 1)
+                      color: const Color(0x2E3C4A66), width: 1)
                   : null,
             ),
             child: Stack(
@@ -247,7 +252,9 @@ class AmbientBackground extends StatelessWidget {
         ],
       );
     }
-    const a = 0.45;
+    // Kept subtle: strong blobs sit behind translucent glass and text, and
+    // every extra point of saturation costs foreground contrast.
+    const a = 0.30;
     return Stack(
       children: [
         Positioned.fill(child: ColoredBox(color: AppColors.background)),

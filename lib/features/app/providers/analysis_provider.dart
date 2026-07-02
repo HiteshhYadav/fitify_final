@@ -16,51 +16,36 @@ const String kAnalysisServer = 'http://127.0.0.1:8000';
 /// If the server is unreachable, it falls back to an offline mock so the app
 /// always runs.
 class AnalysisProvider extends ChangeNotifier {
-  AnalysisProvider(this._repo) {
-    _reports = [..._repo.seedHistory()];
-  }
+  AnalysisProvider(this._repo);
 
+  // ignore: unused_field — kept so the offline repo can be rewired for demos.
   final AnalysisRepository _repo;
-  late final List<AnalysisReport> _reports;
-
-  /// True after the last submit fell back to the offline mock (server down).
-  bool usedMockFallback = false;
+  final List<AnalysisReport> _reports = [];
 
   List<AnalysisReport> get reports => List.unmodifiable(_reports);
   List<AnalysisReport> get completed =>
       _reports.where((r) => r.status == AnalysisStatus.complete).toList();
 
   /// Uploads [videoPath] to the analysis server for a real form breakdown.
-  /// Returns the completed report (real when the server answers, otherwise a
-  /// plausible offline mock).
-  Future<AnalysisReport> submit({
+  /// Returns null when the server is unreachable — the UI shows an honest
+  /// error instead of fabricating numbers.
+  Future<AnalysisReport?> submit({
     String fileName = 'workout.mp4',
     String? videoPath,
   }) async {
-    usedMockFallback = false;
-
+    if (videoPath == null) return null;
     AnalysisReport? report;
-    if (videoPath != null) {
-      try {
-        report = await _analyzeOnServer(videoPath)
-            .timeout(const Duration(seconds: 150));
-      } catch (e, s) {
-        debugPrint('Analysis server call failed: $e\n$s');
-      }
+    try {
+      report = await _analyzeOnServer(videoPath)
+          .timeout(const Duration(seconds: 150));
+    } catch (e, s) {
+      debugPrint('Analysis server call failed: $e\n$s');
+      return null;
     }
-
-    // Fallback: offline mock so the demo never dead-ends.
-    if (report == null) {
-      usedMockFallback = videoPath != null; // only "fell back" if we had a video
-      await Future<void>.delayed(const Duration(milliseconds: 900));
-      report = _repo.generateReport(
-        AnalyzableExercise.squat,
-        videoPath: videoPath,
-      );
+    if (report != null) {
+      _reports.insert(0, report);
+      notifyListeners();
     }
-
-    _reports.insert(0, report);
-    notifyListeners();
     return report;
   }
 

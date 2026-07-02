@@ -26,7 +26,10 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   late final PageController _controller =
       PageController(initialPage: widget.initialIndex);
-  late double _page = widget.initialIndex.toDouble();
+  // Drives only the dock (via ValueListenableBuilder) — a setState here would
+  // rebuild the whole shell, incl. every kept-alive tab, on each drag frame.
+  late final ValueNotifier<double> _page =
+      ValueNotifier(widget.initialIndex.toDouble());
   int _settled = 0;
 
   // Non-const so they rebuild when the theme toggles (they read AppColors
@@ -56,8 +59,8 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _onScroll() {
-    final p = _controller.page ?? _page;
-    setState(() => _page = p);
+    final p = _controller.page ?? _page.value;
+    _page.value = p;
     final nearest = p.round();
     if (nearest != _settled) {
       _settled = nearest;
@@ -76,6 +79,7 @@ class _MainShellState extends State<MainShell> {
     _controller
       ..removeListener(_onScroll)
       ..dispose();
+    _page.dispose();
     super.dispose();
   }
 
@@ -102,49 +106,67 @@ class _MainShellState extends State<MainShell> {
           child: LayoutBuilder(
             builder: (context, c) {
               final slot = c.maxWidth / _items.length;
-              final clamped = _page.clamp(0.0, (_items.length - 1).toDouble());
               return SizedBox(
                 height: 54,
-                child: Stack(
-                  children: [
-                    // The liquid selection pill — slides with the drag.
-                    Positioned(
-                      top: 0,
-                      bottom: 0,
-                      left: clamped * slot,
-                      width: slot,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            borderRadius: BorderRadius.circular(22),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.accent.withValues(alpha: 0.18),
-                                blurRadius: 16,
-                                offset: const Offset(0, 5),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Row(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _page,
+                  builder: (context, page, _) {
+                    final clamped =
+                        page.clamp(0.0, (_items.length - 1).toDouble());
+                    final dark = AppColors.isDark;
+                    return Stack(
                       children: [
-                        for (var i = 0; i < _items.length; i++)
-                          Expanded(
-                            child: _NavButton(
-                              spec: _items[i],
-                              // 1 when centred under this slot, 0 when a full
-                              // slot away — drives the colour/scale blend.
-                              t: (1 - (clamped - i).abs()).clamp(0.0, 1.0),
-                              onTap: () => _go(i),
+                        // The liquid selection pill — slides with the drag.
+                        Positioned(
+                          top: 0,
+                          bottom: 0,
+                          left: clamped * slot,
+                          width: slot,
+                          child: Padding(
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 4),
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: dark
+                                    ? Colors.white.withValues(alpha: 0.12)
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(22),
+                                border: dark
+                                    ? null
+                                    : Border.all(color: AppColors.border),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: dark
+                                        ? AppColors.accent
+                                            .withValues(alpha: 0.18)
+                                        : const Color(0xFF1B2559)
+                                            .withValues(alpha: 0.14),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
+                        ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < _items.length; i++)
+                              Expanded(
+                                child: _NavButton(
+                                  spec: _items[i],
+                                  // 1 when centred under this slot, 0 when a
+                                  // full slot away — drives the colour blend.
+                                  t: (1 - (clamped - i).abs())
+                                      .clamp(0.0, 1.0),
+                                  onTap: () => _go(i),
+                                ),
+                              ),
+                          ],
+                        ),
                       ],
-                    ),
-                  ],
+                    );
+                  },
                 ),
               );
             },

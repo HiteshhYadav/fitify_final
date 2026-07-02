@@ -34,6 +34,25 @@ class ProfileTab extends StatelessWidget {
         ? p.currentWeightKg! / (heightM * heightM)
         : null;
 
+    // Real numbers drive the achievements — nothing is pre-unlocked.
+    final workoutsDone =
+        plan.program.fold<int>(0, (n, s) => n + s.doneCount);
+    final achievements = _buildAchievements(
+      workoutsDone: workoutsDone,
+      analyses: reports.length,
+      bestScore: reports.isEmpty
+          ? 0
+          : reports.map((r) => r.overallScore).reduce((a, b) => a > b ? a : b),
+      distinctExercises: reports.map((r) => r.exercise).toSet().length,
+      weekGoalMet: plan.sessionsThisWeek > 0 &&
+          plan.completedThisWeek >= plan.sessionsThisWeek,
+      profileComplete: (p.name?.trim().isNotEmpty ?? false) &&
+          p.heightCm != null &&
+          p.currentWeightKg != null &&
+          p.goals.isNotEmpty,
+      goalSet: p.targetWeightKg != null,
+    );
+
 
     return SafeArea(
       bottom: false,
@@ -242,37 +261,54 @@ class ProfileTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           // Badges / Achievements section
-          _BadgesSection(onSeeAll: () => _showAchievementsBottomSheet(context)),
+          _BadgesSection(
+            achievements: achievements,
+            onSeeAll: () => _showAchievementsBottomSheet(context, achievements),
+          ),
           const SizedBox(height: 24),
           Text('Weight Progress', style: AppTextStyles.heading),
           const SizedBox(height: 12),
+          // We only know current + goal (no weigh-in history), so show the
+          // distance honestly instead of a made-up % progress bar.
           DarkCard(
-            child: Column(
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    _wCol('Current', units.weight(current), AppColors.textPrimary),
-                    const Spacer(),
-                    _wCol('Goal', units.weight(target), AppColors.accent),
-                  ],
+                Expanded(
+                  child: _wCol(
+                      'Current', units.weight(current), AppColors.textPrimary),
                 ),
-                const SizedBox(height: 14),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    value: target < current ? (target / current).clamp(0, 1) : 1,
-                    minHeight: 10,
-                    backgroundColor: AppColors.surfaceHighlight,
-                    valueColor: AlwaysStoppedAnimation(AppColors.accent),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                        color: AppColors.accent.withValues(alpha: 0.25)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                          target <= current
+                              ? Icons.trending_down_rounded
+                              : Icons.trending_up_rounded,
+                          size: 15,
+                          color: AppColors.accent),
+                      const SizedBox(width: 5),
+                      Text('${(current - target).abs()} kg to go',
+                          style: AppTextStyles.caption.copyWith(
+                              color: AppColors.accent,
+                              fontWeight: FontWeight.w700)),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                      '${(current - target).abs()} kg to go',
-                      style: AppTextStyles.caption
-                          .copyWith(color: AppColors.textSecondary)),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _wCol('Goal', units.weight(target), AppColors.accent,
+                        alignEnd: true),
+                  ),
                 ),
               ],
             ),
@@ -389,9 +425,10 @@ class ProfileTab extends StatelessWidget {
     );
   }
 
-  Widget _wCol(String label, String value, Color c) {
+  Widget _wCol(String label, String value, Color c, {bool alignEnd = false}) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment:
+          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         Text(label,
             style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary)),
@@ -537,7 +574,11 @@ class ProfileTab extends StatelessWidget {
     );
   }
 
-  void _showAchievementsBottomSheet(BuildContext context) {
+  void _showAchievementsBottomSheet(
+      BuildContext context, List<_Achievement> achievements) {
+    final earned = achievements.where((a) => a.unlocked).toList();
+    final upcoming = achievements.where((a) => !a.unlocked).toList()
+      ..sort((a, b) => b.progress.compareTo(a.progress)); // closest first
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -546,125 +587,179 @@ class ProfileTab extends StatelessWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Align(
-                alignment: Alignment.center,
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceHighlight,
-                    borderRadius: BorderRadius.circular(2),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.82),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Align(
+                  alignment: Alignment.center,
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceHighlight,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Badges & Achievements',
-                style: AppTextStyles.heading.copyWith(fontSize: 20),
-              ),
-              const SizedBox(height: 20),
-              Text(
-                'EARNED BADGES',
-                style: AppTextStyles.caption.copyWith(
-                  color: AppColors.textTertiary,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  fontSize: 11,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _badgeRow(
-                title: 'First Workout',
-                description: 'Completed your very first active workout session.',
-                icon: Icons.flag_rounded,
-                iconColor: AppColors.accent,
-                unlocked: true,
-              ),
-              const SizedBox(height: 12),
-              _badgeRow(
-                title: '5-Day Streak',
-                description: 'Maintained a 5-day training streak this week.',
-                icon: Icons.local_fire_department_rounded,
-                iconColor: AppColors.warning,
-                unlocked: true,
-              ),
-              const SizedBox(height: 12),
-              _badgeRow(
-                title: 'Form Master',
-                description: 'Achieved a score of 90%+ on form analyses.',
-                icon: Icons.verified_rounded,
-                iconColor: AppColors.success,
-                unlocked: true,
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'UPCOMING BADGES',
-                style: AppTextStyles.caption.copyWith(
-                  color: AppColors.textTertiary,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  fontSize: 11,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _badgeRow(
-                title: '10-Day Streak',
-                description: 'Maintain a 10-day training streak.',
-                icon: Icons.local_fire_department_rounded,
-                iconColor: AppColors.textTertiary,
-                unlocked: false,
-              ),
-              const SizedBox(height: 12),
-              _badgeRow(
-                title: 'Elite Athlete',
-                description: 'Complete a total of 20 workout sessions.',
-                icon: Icons.emoji_events_rounded,
-                iconColor: AppColors.textTertiary,
-                unlocked: false,
-              ),
-              const SizedBox(height: 12),
-              _badgeRow(
-                title: 'Analysis Pro',
-                description: 'Perform a total of 10 form analyses.',
-                icon: Icons.analytics_rounded,
-                iconColor: AppColors.textTertiary,
-                unlocked: false,
-              ),
-            ],
+                const SizedBox(height: 16),
+                Text('Badges & Achievements',
+                    style: AppTextStyles.heading.copyWith(fontSize: 20)),
+                const SizedBox(height: 4),
+                Text('${earned.length} of ${achievements.length} earned',
+                    style: AppTextStyles.caption
+                        .copyWith(color: AppColors.textTertiary)),
+                if (earned.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  _sheetLabel('EARNED'),
+                  const SizedBox(height: 12),
+                  for (final a in earned) ...[
+                    _AchievementRow(a: a),
+                    const SizedBox(height: 12),
+                  ],
+                ],
+                if (upcoming.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  _sheetLabel('IN PROGRESS'),
+                  const SizedBox(height: 12),
+                  for (final a in upcoming) ...[
+                    _AchievementRow(a: a),
+                    const SizedBox(height: 12),
+                  ],
+                ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _badgeRow({
-    required String title,
-    required String description,
-    required IconData icon,
-    required Color iconColor,
-    required bool unlocked,
-  }) {
+  Widget _sheetLabel(String text) => Text(
+        text,
+        style: AppTextStyles.caption.copyWith(
+          color: AppColors.textTertiary,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.5,
+          fontSize: 11,
+        ),
+      );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Achievement engine — every badge is earned from real stats, none pre-unlocked
+// ─────────────────────────────────────────────────────────────────────────────
+List<_Achievement> _buildAchievements({
+  required int workoutsDone,
+  required int analyses,
+  required int bestScore,
+  required int distinctExercises,
+  required bool weekGoalMet,
+  required bool profileComplete,
+  required bool goalSet,
+}) {
+  _Achievement count(String label, String desc, IconData icon, Color color,
+          int have, int need) =>
+      _Achievement(
+        label: label,
+        description: desc,
+        icon: icon,
+        color: color,
+        unlocked: have >= need,
+        progress: (have / need).clamp(0.0, 1.0),
+        progressText: '${have.clamp(0, need)}/$need',
+      );
+
+  return [
+    // Getting started
+    _Achievement(
+      label: 'All Set Up',
+      description: 'Complete your profile — name, body stats and goals.',
+      icon: Icons.person_pin_rounded,
+      color: const Color(0xFF3B82FF),
+      unlocked: profileComplete,
+      progress: profileComplete ? 1 : 0,
+    ),
+    _Achievement(
+      label: 'Goal Setter',
+      description: 'Set a target weight to aim for.',
+      icon: Icons.flag_rounded,
+      color: const Color(0xFF06B6D4),
+      unlocked: goalSet,
+      progress: goalSet ? 1 : 0,
+    ),
+    // Workouts
+    count('First Step', 'Complete your first workout.',
+        Icons.directions_run_rounded, const Color(0xFF3B82FF), workoutsDone, 1),
+    count('Warmed Up', 'Complete 3 workouts.', Icons.bolt_rounded,
+        const Color(0xFFF59E0B), workoutsDone, 3),
+    count('Committed', 'Complete 10 workouts.', Icons.fitness_center_rounded,
+        const Color(0xFF8B5CF6), workoutsDone, 10),
+    count('Relentless', 'Complete 25 workouts.', Icons.whatshot_rounded,
+        const Color(0xFFEF4444), workoutsDone, 25),
+    count('Centurion', 'Complete 100 workouts.', Icons.military_tech_rounded,
+        const Color(0xFFF5C518), workoutsDone, 100),
+    _Achievement(
+      label: 'Perfect Week',
+      description: 'Hit every scheduled session in a week.',
+      icon: Icons.event_available_rounded,
+      color: const Color(0xFF10B981),
+      unlocked: weekGoalMet,
+      progress: weekGoalMet ? 1 : 0,
+    ),
+    // Analyses
+    count('Form Check', 'Run your first video form analysis.',
+        Icons.videocam_rounded, const Color(0xFF06B6D4), analyses, 1),
+    count('Analysis Pro', 'Run 5 form analyses.', Icons.analytics_rounded,
+        const Color(0xFF3B82FF), analyses, 5),
+    count('Lab Coach', 'Run 15 form analyses.', Icons.biotech_rounded,
+        const Color(0xFF8B5CF6), analyses, 15),
+    count('Explorer', 'Analyze 3 different exercises.', Icons.explore_rounded,
+        const Color(0xFFF59E0B), distinctExercises, 3),
+    count('Completionist', 'Analyze 8 different exercises.',
+        Icons.grid_view_rounded, const Color(0xFF10B981), distinctExercises, 8),
+    // Form scores
+    count('Solid Form', 'Score 70+ on an analysis.', Icons.thumb_up_rounded,
+        const Color(0xFF10B981), bestScore >= 70 ? 1 : 0, 1),
+    count('Form Master', 'Score 85+ on an analysis.', Icons.verified_rounded,
+        const Color(0xFFA855F7), bestScore >= 85 ? 1 : 0, 1),
+    count('Flawless', 'Score 95+ on an analysis.', Icons.emoji_events_rounded,
+        const Color(0xFFF5C518), bestScore >= 95 ? 1 : 0, 1),
+  ];
+}
+
+/// Row inside the "See All" sheet — with a live progress bar for locked ones.
+class _AchievementRow extends StatelessWidget {
+  const _AchievementRow({required this.a});
+  final _Achievement a;
+
+  @override
+  Widget build(BuildContext context) {
+    final unlocked = a.unlocked;
     return Row(
       children: [
         Container(
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: unlocked ? iconColor.withValues(alpha: 0.12) : AppColors.surfaceHighlight.withValues(alpha: 0.5),
+            color: unlocked
+                ? a.color.withValues(alpha: 0.12)
+                : AppColors.surfaceHighlight.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(12),
-            border: unlocked ? null : Border.all(color: AppColors.surfaceHighlight, width: 1),
+            border: unlocked
+                ? Border.all(color: a.color.withValues(alpha: 0.3))
+                : Border.all(color: AppColors.surfaceHighlight),
           ),
-          child: Icon(
-            icon,
-            color: unlocked ? iconColor : AppColors.textTertiary.withValues(alpha: 0.5),
-            size: 22,
-          ),
+          child: Icon(a.icon,
+              color: unlocked
+                  ? a.color
+                  : AppColors.textTertiary.withValues(alpha: 0.5),
+              size: 22),
         ),
         const SizedBox(width: 14),
         Expanded(
@@ -673,27 +768,49 @@ class ProfileTab extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    title,
-                    style: AppTextStyles.label.copyWith(
-                      fontSize: 14,
-                      color: unlocked ? AppColors.textPrimary : AppColors.textSecondary,
-                    ),
-                  ),
+                  Text(a.label,
+                      style: AppTextStyles.label.copyWith(
+                        fontSize: 14,
+                        color: unlocked
+                            ? AppColors.textPrimary
+                            : AppColors.textSecondary,
+                      )),
                   if (!unlocked) ...[
                     const SizedBox(width: 6),
-                    Icon(Icons.lock_outline_rounded, size: 12, color: AppColors.textTertiary),
+                    Icon(Icons.lock_outline_rounded,
+                        size: 12, color: AppColors.textTertiary),
                   ],
                 ],
               ),
               const SizedBox(height: 2),
-              Text(
-                description,
-                style: AppTextStyles.caption.copyWith(
-                  fontSize: 11,
-                  color: AppColors.textTertiary,
+              Text(a.description,
+                  style: AppTextStyles.caption.copyWith(
+                      fontSize: 11, color: AppColors.textTertiary)),
+              if (!unlocked && a.progress > 0) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: a.progress,
+                          minHeight: 5,
+                          backgroundColor: AppColors.surfaceHighlight,
+                          valueColor: AlwaysStoppedAnimation(
+                              a.color.withValues(alpha: 0.7)),
+                        ),
+                      ),
+                    ),
+                    if (a.progressText != null) ...[
+                      const SizedBox(width: 8),
+                      Text(a.progressText!,
+                          style: AppTextStyles.caption.copyWith(
+                              fontSize: 10, color: AppColors.textTertiary)),
+                    ],
+                  ],
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -1062,13 +1179,19 @@ class _AvatarButton extends StatelessWidget {
 // Apple Fitness-style badges horizontal scroll strip
 // ─────────────────────────────────────────────────────────────────────────────
 class _BadgesSection extends StatelessWidget {
-  const _BadgesSection({required this.onSeeAll});
+  const _BadgesSection({required this.achievements, required this.onSeeAll});
+  final List<_Achievement> achievements;
   final VoidCallback onSeeAll;
 
   @override
   Widget build(BuildContext context) {
-    const badges = _allBadges;
-    final earned = badges.where((b) => b.unlocked).length;
+    final earned = achievements.where((b) => b.unlocked).length;
+    // Earned first, then the ones closest to unlocking — the strip stays
+    // motivating instead of leading with locked badges.
+    final ordered = [...achievements]..sort((a, b) {
+        if (a.unlocked != b.unlocked) return a.unlocked ? -1 : 1;
+        return b.progress.compareTo(a.progress);
+      });
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1086,97 +1209,106 @@ class _BadgesSection extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          '$earned of ${badges.length} earned',
+          '$earned of ${achievements.length} earned',
           style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
         ),
         const SizedBox(height: 14),
         SizedBox(
-          height: 110,
+          // Tall enough for ring + two label lines — tiles were clipping.
+          height: 118,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            itemCount: badges.length,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            itemCount: ordered.length,
             separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (_, i) => _BadgeTile(badge: badges[i]),
+            itemBuilder: (_, i) => _BadgeTile(badge: ordered[i]),
           ),
         ),
       ],
     );
   }
-
-  static const _allBadges = [
-    _BadgeData(icon: Icons.flag_rounded, label: 'First Step', color: Color(0xFF3B82FF), unlocked: true, progress: 1.0),
-    _BadgeData(icon: Icons.local_fire_department_rounded, label: '5-Day Streak', color: Color(0xFFF59E0B), unlocked: true, progress: 1.0),
-    _BadgeData(icon: Icons.verified_rounded, label: 'Form Master', color: Color(0xFF10B981), unlocked: true, progress: 1.0),
-    _BadgeData(icon: Icons.local_fire_department_rounded, label: '10-Day Streak', color: Color(0xFFF59E0B), unlocked: false, progress: 0.5),
-    _BadgeData(icon: Icons.emoji_events_rounded, label: 'Elite Athlete', color: Color(0xFFA855F7), unlocked: false, progress: 0.2),
-    _BadgeData(icon: Icons.analytics_rounded, label: 'Analysis Pro', color: Color(0xFF06B6D4), unlocked: false, progress: 0.3),
-  ];
 }
 
-class _BadgeData {
-  const _BadgeData({required this.icon, required this.label, required this.color, required this.unlocked, required this.progress});
+class _Achievement {
+  const _Achievement({
+    required this.icon,
+    required this.label,
+    required this.description,
+    required this.color,
+    required this.unlocked,
+    required this.progress,
+    this.progressText,
+  });
   final IconData icon;
   final String label;
+  final String description;
   final Color color;
   final bool unlocked;
-  final double progress;
+  final double progress; // 0..1 toward unlocking
+  final String? progressText; // e.g. "3/10"
 }
 
 class _BadgeTile extends StatelessWidget {
   const _BadgeTile({required this.badge});
-  final _BadgeData badge;
+  final _Achievement badge;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 82,
+      width: 84,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
           Stack(
             alignment: Alignment.center,
+            clipBehavior: Clip.none,
             children: [
               SizedBox(
-                width: 72,
-                height: 72,
+                width: 68,
+                height: 68,
                 child: CircularProgressIndicator(
                   value: badge.progress,
                   strokeWidth: 4,
-                  backgroundColor: badge.color.withValues(alpha: badge.unlocked ? 0.15 : 0.08),
-                  valueColor: AlwaysStoppedAnimation(badge.unlocked ? badge.color : badge.color.withValues(alpha: 0.3)),
+                  strokeCap: StrokeCap.round,
+                  backgroundColor: badge.color.withValues(alpha: badge.unlocked ? 0.15 : 0.10),
+                  valueColor: AlwaysStoppedAnimation(badge.unlocked ? badge.color : badge.color.withValues(alpha: 0.45)),
                 ),
               ),
               Container(
-                width: 56,
-                height: 56,
+                width: 52,
+                height: 52,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: badge.unlocked ? badge.color.withValues(alpha: 0.14) : AppColors.surfaceElevated,
                   border: badge.unlocked ? Border.all(color: badge.color.withValues(alpha: 0.3), width: 1) : null,
                 ),
-                child: Icon(badge.icon, color: badge.unlocked ? badge.color : AppColors.textTertiary.withValues(alpha: 0.4), size: 26),
+                child: Icon(badge.icon, color: badge.unlocked ? badge.color : AppColors.textTertiary.withValues(alpha: 0.5), size: 24),
               ),
               if (!badge.unlocked)
                 Positioned(
-                  bottom: 6, right: 6,
+                  bottom: 2, right: 2,
                   child: Container(
-                    padding: const EdgeInsets.all(2),
+                    padding: const EdgeInsets.all(3),
                     decoration: BoxDecoration(
                       color: AppColors.surfaceElevated,
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
                     ),
-                    child: Icon(Icons.lock_rounded, size: 8, color: AppColors.textTertiary),
+                    child: Icon(Icons.lock_rounded, size: 9, color: AppColors.textTertiary),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             badge.label,
             textAlign: TextAlign.center,
             maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: AppTextStyles.caption.copyWith(
               fontSize: 10,
+              height: 1.15,
               fontWeight: FontWeight.w600,
               color: badge.unlocked ? AppColors.textPrimary : AppColors.textTertiary,
             ),

@@ -21,22 +21,25 @@ class AppColors {
   // ===================== MAIN APP (light ⇄ dark) =====================
   static Color get background => _pick(const Color(0xFFF4F5FA), const Color(0xFF0A0B0E));
   static Color get surface => _pick(const Color(0xFFFFFFFF), const Color(0xFF15171C));
-  static Color get surfaceElevated => _pick(const Color(0xFFEEF1F8), const Color(0xFF1C1F26));
-  static Color get surfaceHighlight => _pick(const Color(0xFFE2E7F2), const Color(0xFF262A33));
+  static Color get surfaceElevated => _pick(const Color(0xFFE9EDF6), const Color(0xFF1C1F26));
+  static Color get surfaceHighlight => _pick(const Color(0xFFDCE2EF), const Color(0xFF262A33));
 
   static Color get accent => _pick(const Color(0xFF2563FF), const Color(0xFF3B82FF));
   static Color get accentSoft => _pick(const Color(0xFFDCE6FF), const Color(0xFF1B2A4A));
   static const Color accentMuted = Color(0x142563FF); // translucent — reads on both
   static const Color premium = Color(0xFFF5C518); // "Go Premium" yellow
 
+  // Light secondary/tertiary are kept dark enough to pass ~4.5:1 on white —
+  // they carry captions and 11-13px labels, which wash out fast on glass.
   static Color get textPrimary => _pick(const Color(0xFF10131C), const Color(0xFFF3F5FA));
-  static Color get textSecondary => _pick(const Color(0xFF5B6172), const Color(0xFFB2B9C8));
-  static Color get textTertiary => _pick(const Color(0xFF9AA0AE), const Color(0xFF838B9B));
+  static Color get textSecondary => _pick(const Color(0xFF4C5266), const Color(0xFFB2B9C8));
+  static Color get textTertiary => _pick(const Color(0xFF6E7686), const Color(0xFF838B9B));
 
-  static const Color success = Color(0xFF1FB271);
-  static const Color warning = Color(0xFFF5872A);
-  static const Color danger = Color(0xFFE5484D);
-  static Color get border => _pick(const Color(0xFFE6E9F1), const Color(0xFF272B34));
+  // Darker in light mode (they label small text on white); brighter on dark.
+  static Color get success => _pick(const Color(0xFF149963), const Color(0xFF1FB271));
+  static Color get warning => _pick(const Color(0xFFDD7014), const Color(0xFFF5872A));
+  static Color get danger => _pick(const Color(0xFFD93036), const Color(0xFFE5484D));
+  static Color get border => _pick(const Color(0xFFD9DEEA), const Color(0xFF272B34));
 
   static const LinearGradient accentGradient = LinearGradient(
     colors: [Color(0xFF3B82FF), Color(0xFF2563FF)],

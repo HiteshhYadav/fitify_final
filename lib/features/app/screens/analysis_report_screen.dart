@@ -349,7 +349,7 @@ class AnalysisReportScreen extends StatelessWidget {
                               color: AppColors.success.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: const Icon(Icons.check_rounded,
+                            child: Icon(Icons.check_rounded,
                                 color: AppColors.success, size: 14),
                           ),
                           const SizedBox(width: 12),

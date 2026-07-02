@@ -74,20 +74,46 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
     );
     if (!mounted) return;
     Navigator.of(context).pop(); // dismiss processing
+
+    if (report == null) {
+      // No fake numbers: tell the user what happened and how to fix it.
+      showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppColors.surface,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: Row(
+            children: [
+              Icon(Icons.cloud_off_rounded, color: AppColors.warning),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text('Analysis unavailable',
+                      style: AppTextStyles.title.copyWith(fontSize: 17))),
+            ],
+          ),
+          content: Text(
+            'Could not reach the analysis server. Start it on your computer '
+            'and try again:\n\npython scripts/analysis_server.py',
+            style: AppTextStyles.body.copyWith(fontSize: 14),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('OK',
+                  style:
+                      AppTextStyles.label.copyWith(color: AppColors.accent)),
+            ),
+          ],
+        ),
+      );
+      return; // keep the picked video so the user can just retry
+    }
+
     setState(() {
       _fileName = null;
       _videoPath = null;
     });
-    if (provider.usedMockFallback) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text(
-            'Analysis server offline — showing a sample result. '
-            'Start it with:  python scripts/analysis_server.py'),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 5),
-        backgroundColor: AppColors.surfaceElevated,
-      ));
-    }
     Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => AnalysisReportScreen(report: report)));
   }

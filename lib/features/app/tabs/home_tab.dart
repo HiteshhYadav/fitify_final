@@ -60,24 +60,27 @@ class HomeTab extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: AppColors.warning.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(14),
+              // A "🔥 0" chip reads as failure — only celebrate real activity.
+              if (plan.completedThisWeek > 0) ...[
+                const SizedBox(width: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.warning.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    children: [
+                      const Text('🔥', style: TextStyle(fontSize: 15)),
+                      const SizedBox(width: 5),
+                      Text('${plan.completedThisWeek}',
+                          style: AppTextStyles.label
+                              .copyWith(color: AppColors.warning)),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  children: [
-                    const Text('🔥', style: TextStyle(fontSize: 15)),
-                    const SizedBox(width: 5),
-                    Text('${plan.completedThisWeek}',
-                        style: AppTextStyles.label
-                            .copyWith(color: AppColors.warning)),
-                  ],
-                ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 22),
@@ -476,9 +479,10 @@ class _DayCard extends StatelessWidget {
       );
     }
 
-    // Done / upcoming compact row.
+    // Done / upcoming compact row. Keep upcoming near-solid: the glass card is
+    // already translucent, so stacking heavy Opacity made rows look disabled.
     return Opacity(
-      opacity: upcoming ? 0.72 : 1,
+      opacity: upcoming ? 0.9 : 1,
       child: GestureDetector(
         onTap: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => WorkoutDetailScreen(workout: s.asWorkout()))),

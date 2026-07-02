@@ -44,12 +44,19 @@ class WeeklyBars extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
+                          // Non-today bars need more ink in light mode or they
+                          // vanish against the white card.
                           colors: i == todayIndex
                               ? [const Color(0xFF3B82FF), AppColors.accent]
-                              : [
-                                  AppColors.accent.withValues(alpha: 0.35),
-                                  AppColors.accent.withValues(alpha: 0.18),
-                                ],
+                              : AppColors.isDark
+                                  ? [
+                                      AppColors.accent.withValues(alpha: 0.35),
+                                      AppColors.accent.withValues(alpha: 0.18),
+                                    ]
+                                  : [
+                                      AppColors.accent.withValues(alpha: 0.55),
+                                      AppColors.accent.withValues(alpha: 0.34),
+                                    ],
                         ),
                         borderRadius: BorderRadius.circular(7),
                       ),
