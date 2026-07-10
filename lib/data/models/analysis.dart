@@ -7,23 +7,26 @@ import 'package:flutter/material.dart';
 /// The 12 exercises our pose classifier recognises (must match the model's
 /// label map). `slug` is the lower-case name the ML backend returns.
 enum AnalyzableExercise {
-  squat('Squat', 'squat', Icons.accessibility_new_rounded),
-  deadlift('Deadlift', 'deadlift', Icons.fitness_center_rounded),
-  romanianDeadlift('Romanian Deadlift', 'romanian deadlift', Icons.straighten_rounded),
-  pushUp('Push-Up', 'push-up', Icons.sports_martial_arts_rounded),
-  pullUp('Pull-Up', 'pull up', Icons.sports_handball_rounded),
-  shoulderPress('Shoulder Press', 'shoulder press', Icons.sports_gymnastics_rounded),
-  hammerCurl('Hammer Curl', 'hammer curl', Icons.sports_mma_rounded),
-  lateralRaise('Lateral Raise', 'lateral raise', Icons.open_in_full_rounded),
-  plank('Plank', 'plank', Icons.airline_seat_flat_rounded),
-  legRaises('Leg Raises', 'leg raises', Icons.airline_seat_legroom_extra_rounded),
-  russianTwist('Russian Twist', 'russian twist', Icons.rotate_right_rounded),
-  hipThrust('Hip Thrust', 'hip thrust', Icons.airline_seat_recline_normal_rounded);
+  squat('Squat', 'squat', Icons.accessibility_new_rounded, 'squat.png'),
+  deadlift('Deadlift', 'deadlift', Icons.fitness_center_rounded, 'deadlift.png'),
+  romanianDeadlift('Romanian Deadlift', 'romanian deadlift', Icons.straighten_rounded, 'romanian_deadlift.png'),
+  pushUp('Push-Up', 'push-up', Icons.sports_martial_arts_rounded, 'pushup.png'),
+  pullUp('Pull-Up', 'pull up', Icons.sports_handball_rounded, 'pullup.png'),
+  shoulderPress('Shoulder Press', 'shoulder press', Icons.sports_gymnastics_rounded, 'shoulder_press.png'),
+  hammerCurl('Hammer Curl', 'hammer curl', Icons.sports_mma_rounded, 'hammer_curl.png'),
+  lateralRaise('Lateral Raise', 'lateral raise', Icons.open_in_full_rounded, 'lateral_raise.png'),
+  plank('Plank', 'plank', Icons.airline_seat_flat_rounded, 'plank.png'),
+  legRaises('Leg Raises', 'leg raises', Icons.airline_seat_legroom_extra_rounded, 'leg_raises.png'),
+  russianTwist('Russian Twist', 'russian twist', Icons.rotate_right_rounded, 'russian_twist.png'),
+  hipThrust('Hip Thrust', 'hip thrust', Icons.airline_seat_recline_normal_rounded, 'hip_thrust.png');
 
-  const AnalyzableExercise(this.label, this.slug, this.icon);
+  const AnalyzableExercise(this.label, this.slug, this.icon, this.imageFileName);
   final String label;
   final String slug;
   final IconData icon;
+  final String imageFileName;
+
+  String get imagePath => 'assets/images/exercises/$imageFileName';
 }
 
 enum AnalysisStatus { processing, complete, failed }

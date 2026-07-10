@@ -394,18 +394,19 @@ class _ExerciseStrip extends StatelessWidget {
                   Container(
                     width: 44,
                     height: 44,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          AppColors.accent.withValues(alpha: 0.20),
-                          AppColors.accent.withValues(alpha: 0.08),
-                        ],
-                      ),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(ex.icon, color: AppColors.accent, size: 22),
+                    child: Center(
+                      child: Image.asset(
+                        ex.imagePath,
+                        width: 28,
+                        height: 28,
+                        colorBlendMode: BlendMode.darken,
+                        errorBuilder: (c, e, s) => Icon(ex.icon, color: AppColors.accent, size: 22),
+                      ),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -516,10 +517,18 @@ class _HistoryRow extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppColors.accentMuted,
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(report.exercise.icon, color: AppColors.accent),
+              child: Center(
+                child: Image.asset(
+                  report.exercise.imagePath,
+                  width: 28,
+                  height: 28,
+                  colorBlendMode: BlendMode.darken,
+                  errorBuilder: (c, e, s) => Icon(report.exercise.icon, color: AppColors.accent),
+                ),
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
