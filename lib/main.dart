@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 
+import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'data/repositories/analysis_repository.dart';
 import 'data/repositories/assistant_repository.dart';
@@ -21,9 +22,10 @@ import 'features/auth/auth_gate.dart';
 import 'features/onboarding/providers/onboarding_provider.dart';
 import 'firebase_options.dart';
 
-/// DEV: skip the onboarding flow and launch straight into the main app while
-/// iterating on it. Flip back to `false` to test the full onboarding flow.
-const bool kSkipOnboarding = true;
+/// DEV ONLY: when `true`, bypass Firebase auth + onboarding and launch straight
+/// into the main app. MUST be `false` for the real auth → onboarding → app flow
+/// (AuthGate handles routing and per-user data loading).
+const bool kSkipOnboarding = false;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +37,10 @@ Future<void> main() async {
   } catch (_) {
     // No .env bundled — offline coach will be used.
   }
+
+  // Resolve the saved theme BEFORE the first frame so the app never flashes the
+  // wrong mode. Light is the default; a saved dark preference is honoured.
+  AppColors.setMode(await LocalStorageService().loadThemeDark());
 
   runApp(const FitifyApp());
 }
@@ -68,15 +74,21 @@ class FitifyApp extends StatelessWidget {
           update: (_, onb, plan) => plan!..updateProfile(onb.profile),
         ),
 
-        // Assistant gets a personalization brief from profile + plan.
+        // Assistant gets a personalization brief from the CURRENT user's
+        // profile + plan + recent progress (kept short — not the whole history).
         ChangeNotifierProxyProvider2<OnboardingProvider, PlanProvider,
             AssistantProvider>(
           create: (_) => AssistantProvider(_buildAssistantRepo()),
-          update: (_, onb, plan, assistant) => assistant!
-            ..setContext(
-              CoachCopy.assistantBrief(onb.profile, plan.plan),
-              name: onb.profile.name,
-            ),
+          update: (_, onb, plan, assistant) {
+            final brief = CoachCopy.assistantBrief(onb.profile, plan.plan);
+            final progress = plan.hasPlan
+                ? '\n\nRecent activity: day ${plan.currentDay} of 28, '
+                    '${plan.completedThisWeek}/${plan.sessionsThisWeek} '
+                    'sessions completed this week.'
+                : '';
+            return assistant!
+              ..setContext('$brief$progress', name: onb.profile.name);
+          },
         ),
       ],
       child: Consumer<ThemeController>(

@@ -1,0 +1,59 @@
+@startuml Fitify_UseCase
+title Fitify — Use Case Diagram
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam titleFontSize 16
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam actorStyle awesome
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #6E90C4
+  FontColor #26303F
+}
+skinparam actor {
+  BorderColor #274674
+}
+
+left to right direction
+
+actor "User" as user
+actor "Local ML Service" as ml
+actor "External API\n(AI Coach)" as api
+actor "Firebase\n(optional)" as fb
+
+rectangle "Fitify App" {
+  usecase "Complete Onboarding" as UC1
+  usecase "Generate Training Plan" as UC2
+  usecase "View Day-by-Day Plan" as UC3
+  usecase "Browse Workout Library" as UC4
+  usecase "Run Guided Session" as UC5
+  usecase "Analyze Exercise Form" as UC6
+  usecase "View Analysis Report" as UC7
+  usecase "Chat with AI Coach" as UC8
+  usecase "View Profile &\nAchievements" as UC9
+  usecase "Change Settings\n(theme · units)" as UC10
+  usecase "Sign In" as UC11
+}
+
+user --> UC1
+user --> UC3
+user --> UC4
+user --> UC5
+user --> UC6
+user --> UC8
+user --> UC9
+user --> UC10
+user --> UC11
+
+UC2 ..> UC1 : <<include>>
+UC1 ..> UC2 : <<include>>
+UC6 ..> UC7 : <<include>>
+UC3 ..> UC2 : <<include>>
+
+UC6 --> ml
+UC7 --> ml
+UC8 --> api
+UC11 --> fb
+@enduml

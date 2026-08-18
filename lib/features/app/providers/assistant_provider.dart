@@ -7,19 +7,32 @@ import '../../../data/repositories/assistant_repository.dart';
 /// real LLM can be dropped in by swapping the repository binding.
 class AssistantProvider extends ChangeNotifier {
   AssistantProvider(this._repo) {
-    _messages.add(ChatMessage(
-      role: ChatRole.assistant,
-      text:
-          "Hi! I'm your Fitify coach 💪 Ask me about workouts, nutrition, recovery "
-          "or goals — or upload a clip in Analyze for a form breakdown.",
-      time: DateTime.now(),
-    ));
+    _messages.add(_greeting());
   }
 
   final AssistantRepository _repo;
   final List<ChatMessage> _messages = [];
   bool _typing = false;
   String _context = '';
+
+  ChatMessage _greeting() => ChatMessage(
+        role: ChatRole.assistant,
+        text:
+            "Hi! I'm your Fitify coach 💪 Ask me about workouts, nutrition, recovery "
+            "or goals — or upload a clip in Analyze for a form breakdown.",
+        time: DateTime.now(),
+      );
+
+  /// Clear the conversation for a new user (sign-out / user switch). The
+  /// personalization context is re-applied by the provider tree via [setContext].
+  void reset() {
+    _messages
+      ..clear()
+      ..add(_greeting());
+    _typing = false;
+    _context = '';
+    notifyListeners();
+  }
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   bool get typing => _typing;

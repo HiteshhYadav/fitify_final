@@ -5,78 +5,111 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 
-/// A compact 7-day activity bar strip (Mon→Sun). `values` are 0..1 heights;
-/// `todayIndex` (0..6) is highlighted.
-class WeeklyBars extends StatelessWidget {
-  const WeeklyBars({
-    super.key,
-    required this.values,
-    required this.todayIndex,
-    this.height = 70,
+/// State of a single day in the weekly activity strip.
+class DayActivity {
+  const DayActivity({
+    required this.done,
+    required this.scheduled,
+    required this.isToday,
+    required this.isFuture,
   });
+  final bool done; // a workout was completed this day
+  final bool scheduled; // a session is planned this day
+  final bool isToday;
+  final bool isFuture; // later this week
+}
 
-  final List<double> values; // length 7
-  final int todayIndex;
-  final double height;
+/// A calm Apple-Fitness-style Mon→Sun strip: filled dot = completed, ring =
+/// today, faint ring = planned-not-done, tiny dot = rest. No fake heights.
+class WeeklyActivity extends StatelessWidget {
+  const WeeklyActivity({super.key, required this.days});
 
-  static const _days = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  final List<DayActivity> days; // length 7, Monday first
+  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: height + 30,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (var i = 0; i < 7; i++)
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: values[i].clamp(0.06, 1.0)),
-                    duration: Duration(milliseconds: 500 + i * 60),
-                    curve: Curves.easeOut,
-                    builder: (_, v, _) => Container(
-                      width: 14,
-                      height: height * v,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          // Non-today bars need more ink in light mode or they
-                          // vanish against the white card.
-                          colors: i == todayIndex
-                              ? [const Color(0xFF3B82FF), AppColors.accent]
-                              : AppColors.isDark
-                                  ? [
-                                      AppColors.accent.withValues(alpha: 0.35),
-                                      AppColors.accent.withValues(alpha: 0.18),
-                                    ]
-                                  : [
-                                      AppColors.accent.withValues(alpha: 0.55),
-                                      AppColors.accent.withValues(alpha: 0.34),
-                                    ],
-                        ),
-                        borderRadius: BorderRadius.circular(7),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(_days[i],
-                      style: AppTextStyles.caption.copyWith(
-                          fontSize: 11,
-                          color: i == todayIndex
-                              ? AppColors.accent
-                              : AppColors.textTertiary,
-                          fontWeight: i == todayIndex
-                              ? FontWeight.w700
-                              : FontWeight.w500)),
-                ],
-              ),
+    return Row(
+      children: [
+        for (var i = 0; i < 7; i++)
+          Expanded(child: _cell(days[i], _labels[i])),
+      ],
+    );
+  }
+
+  Widget _cell(DayActivity d, String label) {
+    const size = 30.0;
+    Widget dot;
+    if (d.done) {
+      dot = Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: AppColors.accent,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.accent.withValues(alpha: 0.28),
+              blurRadius: 10,
+              offset: const Offset(0, 3),
             ),
-        ],
-      ),
+          ],
+        ),
+        child: const Icon(Icons.check_rounded, size: 17, color: Colors.white),
+      );
+    } else if (d.isToday) {
+      dot = Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.accent, width: 2),
+        ),
+        child: Center(
+          child: Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+                color: AppColors.accent, shape: BoxShape.circle),
+          ),
+        ),
+      );
+    } else if (d.scheduled) {
+      dot = Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(
+              color: AppColors.textTertiary.withValues(alpha: 0.45), width: 1.5),
+        ),
+      );
+    } else {
+      dot = SizedBox(
+        width: size,
+        height: size,
+        child: Center(
+          child: Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: AppColors.textTertiary.withValues(alpha: 0.35),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        dot,
+        const SizedBox(height: 8),
+        Text(label,
+            style: AppTextStyles.caption.copyWith(
+                fontSize: 11,
+                color: d.isToday ? AppColors.accent : AppColors.textTertiary,
+                fontWeight: d.isToday ? FontWeight.w700 : FontWeight.w500)),
+      ],
     );
   }
 }

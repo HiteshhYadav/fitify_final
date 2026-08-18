@@ -1,0 +1,46 @@
+@startuml Fitify_Sequence_Analysis
+title Fitify — Sequence: Video Form Analysis
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam titleFontSize 16
+skinparam shadowing false
+skinparam sequence {
+  ArrowColor #5B6478
+  LifeLineBorderColor #9DB4D6
+  ParticipantBorderColor #6E90C4
+  ParticipantBackgroundColor #F3F7FE
+  ParticipantFontColor #26303F
+  ActorBorderColor #274674
+}
+
+actor User
+participant "Analyze Tab\n(UI)" as UI
+participant "AnalysisProvider" as AP
+participant "Local ML Service\n(Flask)" as SRV
+participant "MediaPipe +\nBi-GRU ONNX" as ML
+participant "Form Metrics +\nOverlay Renderer" as FM
+participant "Report Screen" as RS
+
+User -> UI : pick / record video
+UI -> AP : submit(videoPath)
+AP -> SRV : POST /analyze (multipart video)
+activate SRV
+SRV -> ML : extract 33 landmarks -> normalise -> classify
+ML --> SRV : exercise + confidence
+SRV -> FM : reps · ROM · tempo · symmetry · score
+FM --> SRV : metrics + H.264 overlay
+SRV --> AP : JSON { exercise, score, metrics, overlay_url }
+deactivate SRV
+AP -> AP : build AnalysisReport
+AP --> UI : report
+UI -> RS : open report
+RS -> SRV : GET /video/<id>
+SRV --> RS : stream H.264 overlay
+
+alt server unreachable
+  SRV --> AP : (timeout / no response)
+  AP --> UI : null
+  UI -> User : "Analysis unavailable" (keeps clip for retry)
+end
+@enduml

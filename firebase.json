@@ -1,1 +1,44 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"fitify-975c2","appId":"1:514697102507:android:91742cf6db2295b8c2e3ee","fileOutput":"android/app/google-services.json"}},"ios":{"default":{"projectId":"fitify-975c2","appId":"1:514697102507:ios:7f0f18aca390f76dc2e3ee","uploadDebugSymbols":false,"fileOutput":"ios/Runner/GoogleService-Info.plist"}},"macos":{"default":{"projectId":"fitify-975c2","appId":"1:514697102507:ios:7f0f18aca390f76dc2e3ee","uploadDebugSymbols":false,"fileOutput":"macos/Runner/GoogleService-Info.plist"}},"dart":{"lib/firebase_options.dart":{"projectId":"fitify-975c2","configurations":{"android":"1:514697102507:android:91742cf6db2295b8c2e3ee","ios":"1:514697102507:ios:7f0f18aca390f76dc2e3ee","macos":"1:514697102507:ios:7f0f18aca390f76dc2e3ee","web":"1:514697102507:web:3e0b6ee9f188e275c2e3ee","windows":"1:514697102507:web:977578f126761b47c2e3ee"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "fitify-975c2",
+          "appId": "1:514697102507:android:91742cf6db2295b8c2e3ee",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "fitify-975c2",
+          "appId": "1:514697102507:ios:7f0f18aca390f76dc2e3ee",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      },
+      "macos": {
+        "default": {
+          "projectId": "fitify-975c2",
+          "appId": "1:514697102507:ios:7f0f18aca390f76dc2e3ee",
+          "uploadDebugSymbols": false,
+          "fileOutput": "macos/Runner/GoogleService-Info.plist"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "fitify-975c2",
+          "configurations": {
+            "android": "1:514697102507:android:91742cf6db2295b8c2e3ee",
+            "ios": "1:514697102507:ios:7f0f18aca390f76dc2e3ee",
+            "macos": "1:514697102507:ios:7f0f18aca390f76dc2e3ee",
+            "web": "1:514697102507:web:3e0b6ee9f188e275c2e3ee",
+            "windows": "1:514697102507:web:977578f126761b47c2e3ee"
+          }
+        }
+      }
+    }
+  }
+}

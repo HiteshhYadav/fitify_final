@@ -1,0 +1,49 @@
+@startuml Fitify_NavFlow
+title Fitify — Screen Navigation Flow
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam titleFontSize 16
+skinparam shadowing false
+skinparam ArrowColor #6B7688
+skinparam activity {
+  BackgroundColor #FFFFFF
+  BorderColor #6E90C4
+  FontColor #26303F
+  DiamondBackgroundColor #F3F7FE
+  DiamondBorderColor #6E90C4
+  DiamondFontColor #274674
+  StartColor #274674
+  EndColor #274674
+  BarColor #6E90C4
+}
+
+start
+:Launch App / Auth Gate;
+
+if (First run?) then (yes)
+  :Onboarding\n(Welcome · Name · Gender · Height · Weight ·\nTarget · Current Body · Desired Body ·\nRecency · Intensity · Activities);
+  :Completion\n(generates training plan);
+else (returning user)
+endif
+
+:Main Shell\n5-Tab Liquid-Glass Dock;
+
+split
+  :Home\n(day-by-day plan);
+  :Workout Detail\nGuided Session;
+split again
+  :Discover\n(library + progress);
+  :All Reports;
+split again
+  :Analyze\n(upload / record);
+  :Analysis Report\n(overlay + charts);
+split again
+  :Assistant\n(AI coach chat);
+split again
+  :Profile\n(stats + achievements);
+  :Settings ·\nEdit Preferences ·\nAchievements Sheet;
+end split
+
+stop
+@enduml

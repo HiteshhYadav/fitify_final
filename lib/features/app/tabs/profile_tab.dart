@@ -100,130 +100,59 @@ class ProfileTab extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                Container(
-                  height: 1,
-                  color: AppColors.surfaceHighlight.withValues(alpha: 0.5),
-                ),
                 const SizedBox(height: 14),
+                // Plan — one clean line (no divider / mismatched columns).
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Plan Column (Left)
+                    Icon(Icons.auto_awesome_rounded,
+                        color: AppColors.accent, size: 18),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: plan.plan != null
-                          ? Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Icon(Icons.auto_awesome_rounded,
-                                    color: AppColors.accent, size: 20),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'Plan: ${plan.plan!.splitName}',
-                                        style: AppTextStyles.label.copyWith(fontSize: 14),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${plan.sessionsThisWeek} sessions/wk · Wk ${plan.weekIndex + 1}',
-                                        style: AppTextStyles.caption.copyWith(
-                                            color: AppColors.textSecondary, fontSize: 11),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'PLAN',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: AppColors.textTertiary,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.5,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  'No active plan',
-                                  style: AppTextStyles.caption.copyWith(
-                                      color: AppColors.textTertiary, fontSize: 11),
-                                ),
-                              ],
-                            ),
-                    ),
-                    // Vertical Divider
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 1,
-                      height: 44,
-                      color: AppColors.surfaceHighlight.withValues(alpha: 0.5),
-                    ),
-                    const SizedBox(width: 12),
-                    // Goals Column (Right)
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'GOALS',
-                            style: AppTextStyles.caption.copyWith(
-                              color: AppColors.textTertiary,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                              fontSize: 10,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          p.goals.isNotEmpty
-                              ? Wrap(
-                                  spacing: 4,
-                                  runSpacing: 4,
-                                  children: [
-                                    for (final g in p.goals)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.accentMuted.withValues(alpha: 0.5),
-                                          borderRadius: BorderRadius.circular(6),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(g.icon, size: 11, color: AppColors.accent),
-                                            const SizedBox(width: 3),
-                                            Text(
-                                              g.label,
-                                              style: AppTextStyles.caption.copyWith(
-                                                color: AppColors.accent,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                  ],
-                                )
-                              : Text(
-                                  'No goals selected',
-                                  style: AppTextStyles.caption.copyWith(
-                                    color: AppColors.textTertiary,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                        ],
+                      child: Text(
+                        plan.plan != null
+                            ? '${plan.plan!.splitName}  ·  ${plan.sessionsThisWeek}/wk  ·  Week ${plan.weekIndex + 1}'
+                            : 'No active plan yet',
+                        style: AppTextStyles.label.copyWith(
+                            fontSize: 13,
+                            color: plan.plan != null
+                                ? AppColors.textPrimary
+                                : AppColors.textTertiary),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],
                 ),
+                if (p.goals.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final g in p.goals)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentMuted.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(g.icon, size: 12, color: AppColors.accent),
+                              const SizedBox(width: 4),
+                              Text(g.label,
+                                  style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.accent,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600)),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -236,7 +165,7 @@ class ProfileTab extends StatelessWidget {
                   value: '${plan.completedThisWeek}',
                   labelText: 'WORKOUTS',
                   icon: Icons.fitness_center_rounded,
-                  iconColor: Colors.green,
+                  iconColor: AppColors.success,
                 ),
               ),
               const SizedBox(width: 12),
@@ -245,16 +174,16 @@ class ProfileTab extends StatelessWidget {
                   value: '${reports.length}',
                   labelText: 'ANALYSES',
                   icon: Icons.analytics_rounded,
-                  iconColor: Colors.blue,
+                  iconColor: AppColors.accent,
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: _StatTile(
-                  value: '${plan.sessionsThisWeek}',
-                  labelText: 'WEEKLY GOAL',
-                  icon: Icons.flag_rounded,
-                  iconColor: Colors.orange,
+                  value: '${plan.currentStreak}',
+                  labelText: 'DAY STREAK',
+                  icon: Icons.local_fire_department_rounded,
+                  iconColor: AppColors.warning,
                 ),
               ),
             ],

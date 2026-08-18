@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fitify — Software Requirements Specification</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm 18mm 18mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: #1c2230; font-size: 10.6pt; line-height: 1.5; margin: 0;
+  }
+  h1,h2,h3,h4 { color: #10203f; line-height: 1.25; }
+  h2 { font-size: 16pt; margin: 0 0 4pt; border-bottom: 2px solid #2f6df6; padding-bottom: 5pt; }
+  h3 { font-size: 12.5pt; margin: 16pt 0 4pt; color: #17356b; }
+  h4 { font-size: 10.8pt; margin: 11pt 0 3pt; color: #2a3550; }
+  p { margin: 5pt 0; }
+  ul,ol { margin: 5pt 0 5pt 0; padding-left: 18pt; }
+  li { margin: 2.5pt 0; }
+  code { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background:#eef2fa; padding:1px 4px; border-radius:3px; color:#123; }
+  .section { page-break-before: always; padding-top: 4pt; }
+  table { width: 100%; border-collapse: collapse; margin: 8pt 0; font-size: 9.4pt; }
+  th, td { border: 1px solid #cfd8e8; padding: 5pt 7pt; text-align: left; vertical-align: top; }
+  th { background: #eaf0fb; color: #17356b; font-weight: 700; }
+  tr:nth-child(even) td { background: #f6f9fe; }
+  .tag { display:inline-block; background:#2f6df6; color:#fff; font-size:8pt; font-weight:700; padding:2px 8px; border-radius:20px; letter-spacing:.4px; }
+  .muted { color:#5b6478; }
+  .kpi { display:flex; gap:10pt; margin:10pt 0; flex-wrap:wrap; }
+  .kpi div { flex:1; min-width:110pt; background:#f2f6fe; border:1px solid #d3e0f6; border-radius:8px; padding:9pt 11pt; }
+  .kpi b { display:block; font-size:19pt; color:#2f6df6; line-height:1; }
+  .kpi span { font-size:8.6pt; color:#5b6478; }
+  .cover { height: 245mm; display:flex; flex-direction:column; justify-content:center; }
+  .cover .logo { font-size: 46pt; font-weight: 800; color:#10203f; letter-spacing:-1px; }
+  .cover .logo em { color:#2f6df6; font-style:normal; }
+  .cover .sub { font-size: 15pt; color:#3a4560; margin-top:4pt; }
+  .cover .box { margin-top: 40pt; border-top:2px solid #2f6df6; padding-top:14pt; font-size:10pt; }
+  .cover .box b { color:#10203f; }
+  .note { background:#fff8e6; border:1px solid #f0d98a; border-radius:6px; padding:8pt 11pt; margin:8pt 0; font-size:9.4pt; }
+  .fix { background:#eaf7ee; border:1px solid #a9d9b9; border-radius:6px; padding:8pt 11pt; margin:8pt 0; font-size:9.4pt; }
+  .ok { color:#1a7a43; font-weight:700; }
+  .no { color:#a11; font-weight:700; }
+  .partial { color:#b7791f; font-weight:700; }
+  .toc a { color:#17356b; text-decoration:none; }
+  .toc li { margin:3pt 0; }
+  .arch { border:1px solid #d3e0f6; border-radius:8px; padding:10pt 12pt; background:#f8fbff; font-family:"SF Mono",Menlo,monospace; font-size:8.6pt; white-space:pre; line-height:1.35; overflow-x:auto; color:#123; }
+  small.foot { color:#8a93a6; font-size:8pt; }
+</style>
+</head>
+<body>
+
+<!-- ===================== COVER ===================== -->
+<div class="cover">
+  <div class="logo">Fit<em>ify</em></div>
+  <div class="sub">AI-Powered Fitness &amp; Exercise Form Analysis</div>
+  <div style="margin-top:26pt; font-size:22pt; font-weight:700; color:#17356b;">Software Requirements Specification</div>
+  <div class="muted" style="font-size:12pt; margin-top:2pt;">and Project Report</div>
+  <div class="box">
+    <table style="border:none;">
+      <tr><td style="border:none;"><b>Document version</b></td><td style="border:none;">1.1</td></tr>
+      <tr><td style="border:none;"><b>Date</b></td><td style="border:none;">15 August 2026</td></tr>
+      <tr><td style="border:none;"><b>Application version</b></td><td style="border:none;">1.0.0 (build 1)</td></tr>
+      <tr><td style="border:none;"><b>Platform</b></td><td style="border:none;">Flutter (iOS, Android, Web, macOS, Windows, Linux)</td></tr>
+      <tr><td style="border:none;"><b>Prepared by</b></td><td style="border:none;">Vishard Mehta &amp; team</td></tr>
+      <tr><td style="border:none;"><b>Document type</b></td><td style="border:none;">IEEE-830 style SRS + implementation status</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ===================== TOC ===================== -->
+<div class="section toc">
+  <h2>Table of Contents</h2>
+  <ol>
+    <li><a href="#s1">Introduction</a> — purpose, scope, definitions, references</li>
+    <li><a href="#s2">Overall Description</a> — product perspective, users, constraints, assumptions</li>
+    <li><a href="#s3">System Architecture</a> — three-tier design, data flow</li>
+    <li><a href="#s4">Functional Requirements</a> — all modules</li>
+    <li><a href="#s5">The Machine-Learning Pipeline</a> — dataset, model, metrics, robustness</li>
+    <li><a href="#s6">External Interface Requirements</a></li>
+    <li><a href="#s7">Non-Functional Requirements</a></li>
+    <li><a href="#s8">Technology Stack</a></li>
+    <li><a href="#s9">Implementation Status</a> — what is built</li>
+    <li><a href="#s10">Future Scope</a> — EMG muscle monitoring</li>
+    <li><a href="#s11">Appendix</a> — file map, design diagrams, glossary</li>
+  </ol>
+</div>
+
+<!-- ===================== 1. INTRO ===================== -->
+<div class="section" id="s1">
+  <h2>1. Introduction</h2>
+
+  <h3>1.1 Purpose</h3>
+  <p>This document specifies the software requirements and records the implemented state of <b>Fitify</b>, a
+  cross-platform mobile fitness application. Fitify generates a personalised training programme from an
+  onboarding questionnaire, guides the user through workouts, analyses exercise form from an uploaded video
+  using a machine-learning pose classifier, and provides an AI coaching chat. This SRS is intended for the
+  project evaluators, the development team, and anyone extending the system.</p>
+
+  <h3>1.2 Scope</h3>
+  <p>Fitify is a single Flutter codebase deployable to iOS, Android, Web and desktop. It couples a rich
+  client UI with a local Python machine-learning service that performs real exercise detection, repetition
+  counting and form scoring from video. The product's differentiator is <b>honest, real analysis</b> — the
+  form breakdown is produced by an actual trained model over MediaPipe pose landmarks, not scripted or random
+  output. The following are in scope: onboarding, a rule-based personalisation engine, a workout library and
+  guided sessions, video form analysis with an annotated overlay, an AI coach, profile and achievements,
+  settings (theme and units), and optional Firebase-backed auth/storage. Live wearable EMG monitoring is
+  documented as future scope.</p>
+
+  <h3>1.3 Definitions, Acronyms and Abbreviations</h3>
+  <table>
+    <tr><th>Term</th><th>Meaning</th></tr>
+    <tr><td>SRS</td><td>Software Requirements Specification</td></tr>
+    <tr><td>Pose landmark</td><td>One of 33 body key-points (x, y, z, visibility) detected by MediaPipe Pose</td></tr>
+    <tr><td>GRU</td><td>Gated Recurrent Unit — a recurrent neural network for sequences</td></tr>
+    <tr><td>Bi-GRU</td><td>Bidirectional GRU (reads the sequence forwards and backwards)</td></tr>
+    <tr><td>ONNX</td><td>Open Neural Network Exchange — a portable model format for fast inference</td></tr>
+    <tr><td>ROM</td><td>Range of Motion — how far a joint travels during a repetition</td></tr>
+    <tr><td>Coverage</td><td>Fraction of a clip's frames in which a pose was actually detected</td></tr>
+    <tr><td>Overlay</td><td>The analysed video with a skeleton, live rep counter and joint-angle HUD drawn on it</td></tr>
+    <tr><td>EMG</td><td>Electromyography — measuring the electrical activity of muscles</td></tr>
+  </table>
+
+  <h3>1.4 References</h3>
+  <ul>
+    <li>Kaggle dataset — <code>philosopher0808/gym-workoutexercises-video</code></li>
+    <li>Google MediaPipe Pose Landmarker (33-point model)</li>
+    <li>ONNX Runtime, PyTorch, Flutter 3.41.5 / Dart 3.x documentation</li>
+    <li>External API (OpenAI-compatible chat completions) for the AI coach</li>
+  </ul>
+</div>
+
+<!-- ===================== 2. OVERALL DESCRIPTION ===================== -->
+<div class="section" id="s2">
+  <h2>2. Overall Description</h2>
+
+  <h3>2.1 Product Perspective</h3>
+  <p>Fitify is a new, self-contained product built in three tiers: a Flutter client, a local Python
+  machine-learning service, and an optional Firebase cloud backend. The client is usable fully offline for
+  onboarding, plan generation, browsing workouts and the rule-based coach; the ML service is required only
+  for video form analysis; Firebase is optional and used for authentication and cloud persistence.</p>
+
+  <h3>2.2 Product Functions (summary)</h3>
+  <ul>
+    <li>Collect the user's profile through a multi-step onboarding flow.</li>
+    <li>Generate a personalised, progressive training plan locally with a deterministic rule engine.</li>
+    <li>Present the plan day-by-day and let the user run guided workout sessions.</li>
+    <li>Analyse an uploaded exercise video: detect the exercise, count reps, grade form, and return an
+        annotated overlay video plus charts.</li>
+    <li>Answer training/nutrition questions via an AI coach (real LLM when a key is present, offline
+        rule-based fallback otherwise).</li>
+    <li>Track progress, unlock achievements from real statistics, and manage settings.</li>
+  </ul>
+
+  <h3>2.3 User Characteristics</h3>
+  <table>
+    <tr><th>User</th><th>Description &amp; needs</th></tr>
+    <tr><td>Beginner</td><td>Wants a guided plan without designing it themselves; needs simple language and encouragement.</td></tr>
+    <tr><td>Intermediate / advanced</td><td>Wants harder splits, progression, and objective feedback on lifting form.</td></tr>
+    <tr><td>Form-focused user</td><td>Records a set and wants trustworthy, specific feedback (rep count, ROM, symmetry, tempo).</td></tr>
+  </table>
+
+  <h3>2.4 Constraints</h3>
+  <ul>
+    <li><b>iOS process restriction:</b> iOS forbids spawning subprocesses, so ML inference cannot run in-app
+        as a script. Analysis is therefore delegated to a local HTTP service the app POSTs to.</li>
+    <li><b>Cost:</b> the project is free/no-budget. The plan engine is local (no tokens); the AI chat uses a
+        free external API tier and degrades gracefully without a key.</li>
+    <li><b>Client-side secrets:</b> the API key lives in a git-ignored <code>assets/.env</code>; a key shipped
+        in a client is inherently exposed and is acceptable only for a demo.</li>
+    <li><b>Codec:</b> iOS AVPlayer requires H.264; overlay videos are transcoded before serving.</li>
+  </ul>
+
+  <h3>2.5 Assumptions and Dependencies</h3>
+  <ul>
+    <li>The ML service runs on a reachable host (the developer's Mac; the iOS simulator reaches it at
+        <code>127.0.0.1:8000</code>).</li>
+    <li>Uploaded clips are reasonably lit, show the full body, and are up to 60 seconds.</li>
+    <li>A Python 3.12 environment (<code>.venv312</code>) with the inference dependencies is available for analysis.</li>
+  </ul>
+</div>
+
+<!-- ===================== 3. ARCHITECTURE ===================== -->
+<div class="section" id="s3">
+  <h2>3. System Architecture</h2>
+  <p>Fitify uses a three-tier architecture. The Flutter client is organised by feature; state is managed with
+  <code>provider</code> (ChangeNotifier). The ML service is a Flask server wrapping the same pose→classify→
+  score→render pipeline used offline. Firebase is an optional cloud tier. (See the diagrams referenced in the
+  appendix for the block, use-case, sequence, data-flow and class views.)</p>
+
+  <div class="arch">┌──────────────────────────── FLUTTER CLIENT (Dart) ────────────────────────────┐
+│                                                                                │
+│  Onboarding ──▶ PlanProvider ──▶ Home / Workouts (day-by-day plan)             │
+│                 (rule engine, local, deterministic)                            │
+│                                                                                │
+│  Analyze tab ──▶ AnalysisProvider ──HTTP POST /analyze (multipart video)──┐    │
+│  Assistant tab ─▶ AssistantProvider ─▶ External API | offline rule-based   │    │
+│  Profile / Settings / Achievements / Units / Theme                        │    │
+└───────────────────────────────────────────────────────────────────────────┼────┘
+                                                                             │
+        ┌────────────────── LOCAL ML SERVICE (Python / Flask) ──────────────▼──┐
+        │  POST /analyze:  MediaPipe Pose (33 landmarks)                        │
+        │      → keep only frames with a detected pose (coverage gate)          │
+        │      → normalise (hip-centred, torso-scaled → 99-D × 32 frames)       │
+        │      → Bi-GRU ONNX classifier  (12 exercise classes)                  │
+        │      → form_metrics (reps, ROM, tempo, symmetry, issues)              │
+        │      → render skeleton overlay → transcode to H.264                   │
+        │  GET /video/<job_id>:  serves the overlay mp4                         │
+        └───────────────────────────────────────────────────────────────────────┘
+
+        ┌────────────────── OPTIONAL CLOUD (Firebase) ─────────────────────────┐
+        │  Auth (email + Google Sign-In)  ·  Cloud Firestore (profile/history) │
+        └───────────────────────────────────────────────────────────────────────┘</div>
+
+  <h3>3.1 Data flow — video form analysis</h3>
+  <ol>
+    <li>User picks or records a clip in the Analyze tab.</li>
+    <li>The client uploads it as an HTTP multipart request to <code>/analyze</code>.</li>
+    <li>The server extracts pose landmarks per frame; frames where no pose is detected are excluded so they
+        cannot bias the classifier.</li>
+    <li>The remaining frames are normalised and the exercise is classified with the Bi-GRU ONNX model; the
+        reported confidence is scaled by pose coverage.</li>
+    <li>Form metrics compute rep count / hold time, per-rep range-of-motion and tempo, left–right symmetry
+        (gated on landmark visibility), and a 0–100 form score.</li>
+    <li>The server renders a skeleton overlay with a live rep counter and joint-angle HUD, transcodes it to
+        H.264, and returns JSON plus an <code>overlay_url</code>.</li>
+    <li>The client shows the annotated video, a radar of form metrics, per-rep charts, detected issues and
+        recommendations. If the server is unreachable it shows an honest "analysis unavailable" message
+        rather than inventing numbers.</li>
+  </ol>
+</div>
+
+<!-- ===================== 4. FUNCTIONAL REQUIREMENTS ===================== -->
+<div class="section" id="s4">
+  <h2>4. Functional Requirements</h2>
+
+  <h3>4.1 Onboarding &amp; Personalisation</h3>
+  <table>
+    <tr><th>ID</th><th>Requirement</th></tr>
+    <tr><td>FR-1.1</td><td>Collect name, gender, height, current &amp; target weight, current &amp; desired body shape, workout recency, intensity preference, and preferred activities across a guided multi-step flow.</td></tr>
+    <tr><td>FR-1.2</td><td>Persist the profile locally (<code>shared_preferences</code>) so it survives app restarts.</td></tr>
+    <tr><td>FR-1.3</td><td>On completion, generate a personalised training plan deterministically from the profile (no network, no LLM).</td></tr>
+    <tr><td>FR-1.4</td><td>Choose training <b>frequency</b> from intensity + recency, the <b>split</b> from frequency (full-body / upper-lower / push-pull-legs), and <b>goal tuning</b> (weight-loss → circuits/cardio, muscle → hypertrophy 8–12 reps, health → mobility) biased toward the user's chosen activities. Volume progresses by week.</td></tr>
+  </table>
+
+  <h3>4.2 Workouts</h3>
+  <table>
+    <tr><td>FR-2.1</td><td>Present the generated plan as a day-by-day timeline; completed days collapse so the plan opens on the current day.</td></tr>
+    <tr><td>FR-2.2</td><td>Provide a searchable, category-filtered workout library (browsable independently of the plan).</td></tr>
+    <tr><td>FR-2.3</td><td>Run a guided workout session with per-exercise sets/reps/rest and coach lines.</td></tr>
+    <tr><td>FR-2.4</td><td>Reflect real weekly progress (sessions done vs scheduled) on Home; hide streak chips when there is no activity rather than showing a fake streak.</td></tr>
+  </table>
+
+  <h3>4.3 Video Form Analysis <span class="tag">CORE</span></h3>
+  <table>
+    <tr><td>FR-3.1</td><td>Accept a video from Photos, Files, or an in-app recording of up to 60 seconds.</td></tr>
+    <tr><td>FR-3.2</td><td>Auto-detect which of 12 supported exercises is being performed, with a confidence value, using only frames in which a pose was actually detected.</td></tr>
+    <tr><td>FR-3.3</td><td>Count repetitions (or hold-time for isometric moves such as plank).</td></tr>
+    <tr><td>FR-3.4</td><td>Grade form on a 0–100 scale from real joint measurements, and list specific detected issues + recommendations.</td></tr>
+    <tr><td>FR-3.5</td><td>Return an annotated overlay video (skeleton + live rep counter + angle HUD) playable in-app.</td></tr>
+    <tr><td>FR-3.6</td><td>Present per-rep range-of-motion and tempo charts and a form-metric radar with contrast and percentage labels; charts open a zoom pop-up on tap.</td></tr>
+    <tr><td>FR-3.7</td><td>Gate left–right symmetry scoring on landmark visibility, so an occluded limb is not penalised as an imbalance.</td></tr>
+    <tr><td>FR-3.8</td><td>Report confidence honestly: a clip with poor pose detection yields a low confidence, and an unreachable server shows an honest error (the picked clip is kept for retry). The system never fabricates or defaults a result.</td></tr>
+    <tr><td>FR-3.9</td><td>Allow sharing the analysis result.</td></tr>
+  </table>
+
+  <h3>4.4 AI Coach</h3>
+  <table>
+    <tr><td>FR-4.1</td><td>Answer training/nutrition questions in a chat interface.</td></tr>
+    <tr><td>FR-4.2</td><td>With an API key present, produce personalised answers (system prompt injects profile, plan and progress) using a hosted large-language model.</td></tr>
+    <tr><td>FR-4.3</td><td>Without a key, fall back to an offline rule-based assistant so the app always responds.</td></tr>
+  </table>
+
+  <h3>4.5 Profile, Achievements &amp; Settings</h3>
+  <table>
+    <tr><td>FR-5.1</td><td>Show real profile data with an honest weight layout (current · "X kg to go" · goal).</td></tr>
+    <tr><td>FR-5.2</td><td>Drive achievements from real user statistics (16 achievements); none pre-unlocked. A "See all" sheet shows progress bars.</td></tr>
+    <tr><td>FR-5.3</td><td>Toggle light/dark theme and metric/imperial units; both persist.</td></tr>
+    <tr><td>FR-5.4</td><td>Optional Firebase email + Google sign-in and Firestore persistence.</td></tr>
+  </table>
+
+  <h3>4.6 Navigation &amp; Visual System</h3>
+  <table>
+    <tr><td>FR-6.1</td><td>Five-tab liquid-glass shell (Home · Discover · Analyze · Assistant · Profile) with a swipeable PageView and a selection "pill" that tracks the drag in real time, with haptics on settle.</td></tr>
+    <tr><td>FR-6.2</td><td>Apple-style glass surfaces; theme-aware colours with strong light-mode contrast; typography using Space Grotesk / Inter / Bebas Neue.</td></tr>
+  </table>
+</div>
+
+<!-- ===================== 5. ML PIPELINE ===================== -->
+<div class="section" id="s5">
+  <h2>5. The Machine-Learning Pipeline</h2>
+  <p>This is the technical core of the project and the source of the honest analysis results.</p>
+
+  <div class="kpi">
+    <div><b>95.1%</b><span>Test accuracy on held-out split</span></div>
+    <div><b>12</b><span>Exercise classes</span></div>
+    <div><b>~0.47M</b><span>Model parameters (1.9&nbsp;MB ONNX)</span></div>
+    <div><b>1.06 ms</b><span>Classifier inference / clip (CPU)</span></div>
+  </div>
+
+  <h3>5.1 Dataset</h3>
+  <ul>
+    <li>Source: Kaggle <code>philosopher0808/gym-workoutexercises-video</code>.</li>
+    <li>12 selected classes: deadlift, hammer curl, hip thrust, lateral raise, leg raises, plank, pull-up,
+        push-up, romanian deadlift, russian twist, shoulder press, squat.</li>
+    <li>Each video is converted to one 32-frame sequence of normalised pose landmarks (33 points → 99 features
+        per frame after hip-centring and torso-scaling, giving position/size invariance).</li>
+    <li>Split: stratified <b>70 / 15 / 15</b> (train / validation / test), fixed seed 42, so the test set is
+        never seen during training or model selection.</li>
+  </ul>
+
+  <h3>5.2 Model</h3>
+  <table>
+    <tr><th>Property</th><th>Value</th></tr>
+    <tr><td>Architecture</td><td>Bidirectional GRU — input 99, hidden 128, 2 layers, LayerNorm + Dropout + Linear head</td></tr>
+    <tr><td>Alternative (kept in code)</td><td>1-D CNN classifier — lighter/faster ablation baseline, not deployed</td></tr>
+    <tr><td>Deployed artifact</td><td><code>fitify_pose_gru.onnx</code> — 1,907,424 bytes (≈1.9&nbsp;MB)</td></tr>
+    <tr><td>Parameters</td><td>≈ 0.47&nbsp;M</td></tr>
+    <tr><td>Training</td><td>Class-weighted cross-entropy (label smoothing 0.05), AdamW, cosine LR, early stopping on val accuracy</td></tr>
+    <tr><td>Inference runtime</td><td>ONNX Runtime (CPU); no PyTorch needed at serve time</td></tr>
+  </table>
+
+  <h3>5.3 Metrics &amp; performance</h3>
+  <ul>
+    <li><b>Classification accuracy — 95.1%</b> on the held-out 15% test split, evaluated with the deployable
+        ONNX model (leakage-free).</li>
+    <li><b>GRU vs 1-D CNN:</b> the Bi-GRU was selected and deployed; the 1-D CNN remains in the codebase as a
+        smaller, faster ablation baseline.</li>
+    <li><b>Inference latency:</b> measured 1.06 ms per clip on CPU (batch 1, ONNX Runtime) ⇒ ≈ 940 clips/sec
+        for the classifier alone. End-to-end latency is dominated by MediaPipe landmark extraction, so the
+        product is upload-and-analyse rather than live real-time.</li>
+  </ul>
+  <div class="note"><b>Honesty note.</b> These are the project's actual measured/recorded numbers. The exact
+  raw sample count of the dataset is not committed to the repository (the extracted <code>landmarks.npz</code>
+  lives outside version control); it can be recovered by loading that file and reading the label vector length.
+  The CNN's exact accuracy delta requires re-running training with the <code>--model cnn</code> flag.</div>
+
+  <h3>5.4 Robustness — detection gating (v1.1)</h3>
+  <p>MediaPipe returns an all-zero landmark frame whenever it fails to find a pose (poor lighting, partial
+  body, an unusual phone angle). Earlier, the classifier consumed all 32 sampled frames including these blank
+  ones, so a poorly-detected clip could collapse toward the model's most-biased class and report a
+  confident-looking but wrong result (typically "squat"). This was corrected in <code>classify()</code>:</p>
+  <ul>
+    <li>A frame counts as <b>detected</b> only when at least 8 landmarks exceed a visibility threshold; blank
+        frames are excluded before classification.</li>
+    <li>The reported <b>confidence is scaled by coverage</b> (the fraction of the clip that actually contained
+        a pose), so a barely-seen clip yields low confidence instead of a false certainty.</li>
+  </ul>
+  <div class="fix"><b>Backward compatibility.</b> For cleanly-detected clips coverage ≈ 1.0, so behaviour is
+  identical to before and the 95.1% held-out test accuracy is unchanged. The fix only affects poorly-detected
+  real-world clips, which now receive the correct label and an honest confidence. The architecture, model and
+  data flow are unchanged.</div>
+
+  <h3>5.5 Form scoring</h3>
+  <p>Beyond classification, <code>form_metrics.py</code> derives interpretable feedback: repetition count or
+  isometric hold time, per-rep range of motion and tempo, and left–right symmetry. Symmetry is only scored when
+  both sides are sufficiently visible (visibility ≥ 0.6), which fixed a real bug where a side-filmed push-up was
+  wrongly flagged as asymmetric due to an occluded arm. Issues and recommendations are generated from these
+  measurements and combined into the 0–100 form score.</p>
+</div>
+
+<!-- ===================== 6. EXTERNAL INTERFACES ===================== -->
+<div class="section" id="s6">
+  <h2>6. External Interface Requirements</h2>
+
+  <h3>6.1 User interfaces</h3>
+  <ul>
+    <li>Onboarding flow, five-tab main shell, workout session screen, analysis report screen, chat, profile,
+        settings, and info screens — all in the liquid-glass visual system, light and dark.</li>
+  </ul>
+
+  <h3>6.2 Software interfaces — Analysis service API</h3>
+  <table>
+    <tr><th>Endpoint</th><th>Method</th><th>Purpose</th></tr>
+    <tr><td><code>/health</code></td><td>GET</td><td>Readiness + list of supported exercises and loaded model.</td></tr>
+    <tr><td><code>/analyze</code></td><td>POST</td><td>Multipart field <code>video</code>; returns JSON (exercise, confidence, form_score, rep/hold, per-rep ROM &amp; tempo, angle signal, radar metrics, issues, recommendations, overlay_url).</td></tr>
+    <tr><td><code>/video/&lt;job_id&gt;</code></td><td>GET</td><td>Serves the H.264 overlay video; falls back to disk so older reports survive server restarts.</td></tr>
+  </table>
+
+  <h3>6.3 Software interfaces — third-party</h3>
+  <ul>
+    <li><b>External API</b> — OpenAI-compatible chat completions for the AI coach.</li>
+    <li><b>Firebase</b> — Auth (email + Google) and Cloud Firestore (optional).</li>
+    <li><b>MediaPipe / ONNX Runtime</b> — pose extraction and model inference inside the service.</li>
+  </ul>
+
+  <h3>6.4 Communications</h3>
+  <ul>
+    <li>Client↔service over HTTP (cleartext to <code>127.0.0.1</code> only, whitelisted via an iOS App
+        Transport Security exception).</li>
+    <li>Client↔external API / Firebase over HTTPS.</li>
+  </ul>
+</div>
+
+<!-- ===================== 7. NON-FUNCTIONAL ===================== -->
+<div class="section" id="s7">
+  <h2>7. Non-Functional Requirements</h2>
+  <table>
+    <tr><th>Attribute</th><th>Requirement</th></tr>
+    <tr><td>Performance</td><td>Tab dock repaints per-frame without rebuilding tabs (drag offset drives only the dock via a ValueNotifier). Classifier inference ≈ 1 ms/clip.</td></tr>
+    <tr><td>Reliability / integrity</td><td>No fabricated or defaulted data: poorly-detected clips report low confidence, missing analysis and empty history are shown honestly. Non-finite numbers are sanitised server-side before serialisation and filtered client-side before charting.</td></tr>
+    <tr><td>Usability</td><td>Apple-style glass UI, strong light-mode contrast, haptic feedback, honest empty states.</td></tr>
+    <tr><td>Portability</td><td>Single Flutter codebase across six targets; ONNX model is platform-independent.</td></tr>
+    <tr><td>Security / privacy</td><td>Secrets in git-ignored <code>.env</code>; analysis stays on localhost; the exposed-client-key limitation is documented.</td></tr>
+    <tr><td>Maintainability</td><td>Feature-first folder structure; the same Python pipeline powers both the offline tool and the server.</td></tr>
+    <tr><td>Availability</td><td>App runs fully without the ML service (all non-analysis features) and without an AI key (offline coach).</td></tr>
+  </table>
+</div>
+
+<!-- ===================== 8. TECH STACK ===================== -->
+<div class="section" id="s8">
+  <h2>8. Technology Stack</h2>
+  <table>
+    <tr><th>Layer</th><th>Technologies</th></tr>
+    <tr><td>Client framework</td><td>Flutter 3.41.5, Dart 3.x</td></tr>
+    <tr><td>State &amp; storage</td><td><code>provider</code>, <code>shared_preferences</code></td></tr>
+    <tr><td>Networking &amp; config</td><td><code>http</code>, <code>flutter_dotenv</code></td></tr>
+    <tr><td>Media</td><td><code>image_picker</code>, <code>file_picker</code>, <code>video_player</code>, <code>share_plus</code></td></tr>
+    <tr><td>UI / fonts</td><td><code>liquid_glass_renderer</code>, <code>google_fonts</code> (Space Grotesk, Inter, Bebas Neue), <code>smooth_page_indicator</code></td></tr>
+    <tr><td>Cloud (optional)</td><td><code>firebase_core</code>, <code>firebase_auth</code>, <code>cloud_firestore</code>, <code>google_sign_in</code></td></tr>
+    <tr><td>ML — training</td><td>PyTorch, scikit-learn, MediaPipe, OpenCV, NumPy, ONNX / onnxscript</td></tr>
+    <tr><td>ML — serving</td><td>Flask, ONNX Runtime, SciPy, imageio-ffmpeg (bundled H.264), MediaPipe</td></tr>
+    <tr><td>AI coach</td><td>External API (OpenAI-compatible hosted LLM)</td></tr>
+  </table>
+</div>
+
+<!-- ===================== 9. STATUS ===================== -->
+<div class="section" id="s9">
+  <h2>9. Implementation Status</h2>
+  <p>Everything below is implemented and running unless marked otherwise.</p>
+  <table>
+    <tr><th>Module</th><th>Status</th><th>Notes</th></tr>
+    <tr><td>Onboarding (12 steps) + persistence</td><td class="ok">Done</td><td>Full profile captured and saved.</td></tr>
+    <tr><td>Personalisation plan engine</td><td class="ok">Done</td><td>Deterministic, offline; frequency/split/goal tuning + weekly progression.</td></tr>
+    <tr><td>Day-by-day plan &amp; workout library</td><td class="ok">Done</td><td>Home timeline, Discover, guided sessions.</td></tr>
+    <tr><td>Video form analysis (ML)</td><td class="ok">Done</td><td>Real detection with pose-coverage gating, reps, form score, overlay video, charts. 95.1% test accuracy.</td></tr>
+    <tr><td>Local analysis server</td><td class="ok">Done</td><td>Flask; H.264 overlay; disk fallback; honest failure handling.</td></tr>
+    <tr><td>AI coach</td><td class="ok">Done</td><td>Hosted LLM when keyed; offline rule-based fallback.</td></tr>
+    <tr><td>Profile, real achievements, settings</td><td class="ok">Done</td><td>16 stat-driven achievements; theme + units persist.</td></tr>
+    <tr><td>Liquid-glass drag tab bar &amp; typography</td><td class="ok">Done</td><td>Swipe + tracking pill + haptics; three-font system.</td></tr>
+    <tr><td>Light-theme contrast overhaul</td><td class="ok">Done</td><td>Palette + glass reworked for readability.</td></tr>
+    <tr><td>Firebase auth / Firestore</td><td class="partial">Partial / optional</td><td>Wired; optional for the demo.</td></tr>
+    <tr><td>EMG live muscle monitoring</td><td class="no">Future</td><td>Screen + model scaffolded; hardware not integrated.</td></tr>
+  </table>
+
+  <h3>9.1 Notable engineering decisions</h3>
+  <ul>
+    <li><b>Delegated ML over local HTTP</b> to work within the iOS no-subprocess constraint, replacing an
+        approach that silently fell back to random output.</li>
+    <li><b>Honesty by design</b> — removed all mock/seed data so the UI never shows fabricated numbers.</li>
+    <li><b>Pose-coverage detection gating</b> — the classifier ignores undetected frames and scales confidence
+        by coverage, so weak clips no longer collapse to a confident, wrong "squat".</li>
+    <li><b>Visibility-gated symmetry</b> — fixed false "imbalance" from occluded limbs.</li>
+    <li><b>Per-frame-cheap navigation</b> — the drag pill repaints without rebuilding kept-alive tabs.</li>
+  </ul>
+</div>
+
+<!-- ===================== 10. FUTURE ===================== -->
+<div class="section" id="s10">
+  <h2>10. Future Scope</h2>
+  <h3>10.1 EMG muscle-activation monitoring</h3>
+  <p>A planned hardware extension pairs a low-cost EMG sensor with the phone to show live muscle activation
+  during a set, complementing the vision-based form analysis. Target: an open-source BioAmp EMG sensor with
+  electrode patches driven by an Arduino UNO R4 WiFi / ESP32 class board, streaming to the phone wirelessly, on
+  a modest (≈₹8,000) all-hardware budget with no licensing cost. The app already contains an EMG data model and
+  a placeholder screen (<code>emg_screen.dart</code>) to receive this data.</p>
+  <h3>10.2 Other directions</h3>
+  <ul>
+    <li>Harden the AI key behind a tiny proxy so it is not shipped in the client.</li>
+    <li>On-device inference (bundle the ONNX model) to remove the local-server dependency.</li>
+    <li>Surface a "low confidence — refilm in better light" hint on the report when coverage-scaled confidence
+        is low.</li>
+    <li>Expand the exercise class set and add rep-quality classification, not just counting.</li>
+    <li>Cloud sync of plans, history and analysis reports via Firestore for multi-device use.</li>
+  </ul>
+</div>
+
+<!-- ===================== 11. APPENDIX ===================== -->
+<div class="section" id="s11">
+  <h2>11. Appendix</h2>
+
+  <h3>11.1 Key source map</h3>
+  <table>
+    <tr><th>Area</th><th>Files</th></tr>
+    <tr><td>App entry &amp; shell</td><td><code>lib/main.dart</code>, <code>features/app/main_shell.dart</code></td></tr>
+    <tr><td>Onboarding</td><td><code>features/onboarding/</code> (13 screens + provider)</td></tr>
+    <tr><td>Personalisation</td><td><code>data/services/plan_engine.dart</code>, <code>data/models/training_plan.dart</code>, <code>features/app/providers/plan_provider.dart</code></td></tr>
+    <tr><td>Form analysis (client)</td><td><code>features/app/tabs/analyze_tab.dart</code>, <code>providers/analysis_provider.dart</code>, <code>screens/analysis_report_screen.dart</code>, <code>widgets/charts.dart</code></td></tr>
+    <tr><td>AI coach</td><td><code>data/repositories/groq_assistant_repository.dart</code>, <code>assistant_repository.dart</code>, <code>providers/assistant_provider.dart</code></td></tr>
+    <tr><td>ML pipeline (Python)</td><td><code>scripts/analysis_server.py</code>, <code>scripts/train.py</code>, <code>scripts/kaggle_eval.py</code>, <code>scripts/shadow_trainer.py</code> (<code>classify</code>), <code>models/nets.py</code>, <code>models/dataset.py</code>, <code>models/form_metrics.py</code></td></tr>
+    <tr><td>Model &amp; labels</td><td><code>fitify_pose_gru.onnx</code>, <code>data/id_to_label.json</code></td></tr>
+  </table>
+
+  <h3>11.2 Design diagrams (Section 4 companion figures)</h3>
+  <table>
+    <tr><th>Figure</th><th>File</th></tr>
+    <tr><td>4.1 System architecture (3-tier)</td><td><code>docs/Fitify_Architecture.png</code></td></tr>
+    <tr><td>4.1 Technology stack</td><td><code>docs/Fitify_TechStack.png</code></td></tr>
+    <tr><td>4.2 Use case</td><td><code>docs/Fitify_UseCase.png</code></td></tr>
+    <tr><td>4.2 Sequence — video form analysis</td><td><code>docs/Fitify_Sequence_Analysis.png</code></td></tr>
+    <tr><td>4.2 Data flow (level 1)</td><td><code>docs/Fitify_DFD_L1.png</code></td></tr>
+    <tr><td>4.2 Class diagram</td><td><code>docs/Fitify_ClassDiagram.png</code></td></tr>
+    <tr><td>4.3 Screen navigation flow</td><td><code>docs/Fitify_NavFlow.png</code></td></tr>
+  </table>
+
+  <h3>11.3 How to run</h3>
+  <ol>
+    <li>Start the analysis service: <code>.venv312/bin/python scripts/analysis_server.py</code> (serves on :8000).</li>
+    <li>Run the app: <code>flutter run -d &lt;device&gt;</code>.</li>
+    <li>(Optional) add the API key to <code>assets/.env</code> for the real AI coach.</li>
+  </ol>
+
+  <p style="margin-top:20pt;"><small class="foot">Fitify — Software Requirements Specification v1.1 · 15 August 2026 · Confidential (project coursework).</small></p>
+</div>
+
+</body>
+</html>

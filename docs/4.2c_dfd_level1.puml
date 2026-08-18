@@ -1,0 +1,67 @@
+@startuml Fitify_DFD_L1
+title Fitify — Data Flow Diagram (Level 1)
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam titleFontSize 16
+skinparam shadowing false
+skinparam nodesep 40
+skinparam ranksep 80
+skinparam ArrowColor #6B7688
+skinparam ArrowFontSize 11
+skinparam ArrowFontColor #4C5266
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #9DB4D6
+  FontColor #26303F
+  RoundCorner 8
+}
+skinparam database {
+  BackgroundColor #F6F9FE
+  BorderColor #9DB4D6
+  FontColor #26303F
+}
+
+left to right direction
+
+' ===== external entities (left) =====
+rectangle "USER" as user #F3F7FE
+
+' ===== processes (middle column) =====
+rectangle "1.0\nOnboarding" as P1
+rectangle "2.0\nPlan Generation" as P2
+rectangle "3.0\nForm Analysis" as P3
+rectangle "4.0\nAI Coach" as P4
+
+' ===== data stores + external systems (right) =====
+database "D1  Profile" as D1
+database "D2  Training Plan" as D2
+database "D3  Analysis Reports" as D3
+rectangle "Local ML\nService" as ml #FBFBF7
+rectangle "External API\n(AI Coach)" as api #FBFBF7
+
+' keep processes stacked in order
+P1 -[hidden]down- P2
+P2 -[hidden]down- P3
+P3 -[hidden]down- P4
+
+' ---- Lane A: onboarding -> plan ----
+user --> P1 : answers
+P1 --> D1 : profile
+D1 --> P2 : profile
+P2 --> D2 : plan
+D2 --> user : day-by-day plan
+
+' ---- Lane B: form analysis ----
+user --> P3 : video
+P3 --> ml : POST /analyze
+ml --> P3 : result + overlay
+P3 --> D3 : report
+D3 --> user : report + charts
+
+' ---- Lane C: AI coach ----
+user --> P4 : question
+P4 --> api : prompt (+ profile, plan)
+api --> P4 : answer
+P4 --> user : reply
+@enduml

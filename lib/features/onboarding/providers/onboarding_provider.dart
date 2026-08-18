@@ -12,18 +12,18 @@ class OnboardingProvider extends ChangeNotifier {
 
   final LocalStorageService _storage;
 
-  UserProfile _profile = const UserProfile(
+  static const _blank = UserProfile(
     heightCm: 170,
     currentWeightKg: 70,
     targetWeightKg: 65,
   );
+
+  UserProfile _profile = _blank;
   UserProfile get profile => _profile;
 
   bool _loaded = false;
   bool get isLoaded => _loaded;
 
-  /// Load a previously-saved profile at startup so a returning user (or a dev
-  /// running with onboarding skipped) sees their real, personalised data.
   Future<void> _hydrate() async {
     final saved = await _storage.loadProfile();
     if (saved != null) {
@@ -33,8 +33,37 @@ class OnboardingProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Load the signed-in user's profile from storage (cloud-first, uid-scoped).
+  /// Resets to a blank profile first so a previously-loaded account's data can
+  /// never linger for the next user. Called by [AuthGate] when a user signs in.
+  Future<void> loadForCurrentUser() async {
+    // Reset without notifying: an intermediate blank profile would fire the
+    // PlanProvider proxy and overwrite the returning user's saved plan
+    // progress. Notify once, after the real profile is loaded.
+    _loaded = false;
+    _profile = _blank;
+    final saved = await _storage.loadProfile();
+    if (saved != null) _profile = saved;
+    _loaded = true;
+    notifyListeners();
+  }
+
+  /// Drop all in-memory onboarding state (sign-out). No cloud write — the
+  /// account keeps its own cloud/uid-scoped data for when it signs back in.
+  void reset() {
+    _profile = _blank;
+    _loaded = true;
+    _storage.clearUserCache();
+    notifyListeners();
+  }
+
   void _update(UserProfile next) {
     _profile = next;
+    // Persist in-progress answers locally so closing the app mid-onboarding
+    // restores progress instead of starting over.
+    if (!_profile.onboardingComplete) {
+      _storage.saveProfileLocal(_profile);
+    }
     notifyListeners();
   }
 

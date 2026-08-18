@@ -16,7 +16,8 @@ import 'tabs/workouts_tab.dart';
 /// A horizontally-swipeable [PageView] sits behind a floating liquid-glass
 /// dock whose selection "pill" tracks the drag offset in real time.
 class MainShell extends StatefulWidget {
-  const MainShell({super.key, this.initialIndex = 0});
+  // Authenticated users land on Discover (index 1), not Home.
+  const MainShell({super.key, this.initialIndex = 1});
   final int initialIndex;
 
   @override

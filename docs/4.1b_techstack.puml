@@ -1,0 +1,49 @@
+@startuml Fitify_TechStack
+title Fitify — Technology Stack
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam titleFontSize 16
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 18
+skinparam ranksep 24
+skinparam ArrowColor #6B7688
+skinparam packageStyle rectangle
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #9DB4D6
+  FontColor #26303F
+  RoundCorner 8
+}
+skinparam package {
+  BorderColor #6E90C4
+  FontColor #274674
+  FontStyle bold
+}
+
+package "Presentation" #F3F7FE {
+  rectangle "Flutter 3.41.5 · Dart 3.x\nliquid_glass_renderer · google_fonts\n(Space Grotesk · Inter · Bebas Neue)" as l1
+}
+package "State Management" #F3F7FE {
+  rectangle "provider  (ChangeNotifier · ProxyProvider)" as l2
+}
+package "Data / Domain" #F3F7FE {
+  rectangle "Repositories  ·  Services  ·  Models\nplan_engine · coach_copy · local_storage · firestore\nUserProfile · TrainingPlan · AnalysisReport" as l3
+}
+package "Infrastructure / IO" #F3F7FE {
+  rectangle "http · flutter_dotenv · shared_preferences\nimage_picker · file_picker · video_player · share_plus" as l4
+}
+package "External Services" #FBFBF7 {
+  rectangle "Local ML Service\nFlask · ONNX Runtime · MediaPipe\nSciPy · imageio-ffmpeg" as ml
+  rectangle "External API\nAI Coach" as g
+  rectangle "Firebase\nAuth · Firestore" as fb
+}
+
+l1 -down-> l2
+l2 -down-> l3
+l3 -down-> l4
+l4 -down-> ml
+l4 -down-> g
+l4 -down-> fb
+@enduml

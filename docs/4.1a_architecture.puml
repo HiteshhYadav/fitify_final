@@ -1,0 +1,61 @@
+@startuml Fitify_Architecture
+title Fitify — System Architecture (3-Tier)
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam titleFontSize 16
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 22
+skinparam ranksep 40
+skinparam ArrowColor #6B7688
+skinparam ArrowFontColor #5B6478
+skinparam ArrowFontSize 11
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #9DB4D6
+  FontColor #26303F
+  RoundCorner 8
+}
+skinparam package {
+  BackgroundColor #F6F9FE
+  BorderColor #6E90C4
+  FontColor #274674
+  FontStyle bold
+}
+
+' ---------- TIER 1 ----------
+package "Flutter Client (Dart)" as client {
+  rectangle "Presentation\n5-tab shell · onboarding\nscreens · glass widgets" as ui
+  rectangle "State — Provider\nOnboarding · Plan · Analysis\nAssistant · Theme · Units" as state
+  rectangle "Data Layer\nRepositories · Services · Models" as data
+  ui -down-> state
+  state -down-> data
+}
+
+' ---------- TIER 3 (right of client) ----------
+package "External Services (Optional)" as cloud {
+  rectangle "External API\nAI Coach" as extapi
+  rectangle "Firebase Auth\nemail · Google" as fbauth
+  rectangle "Cloud Firestore\nprofile · history" as fs
+}
+
+' ---------- TIER 2 (below client) ----------
+package "Local ML Service — Python / Flask\nanalysis_server.py" as mlsvc {
+  rectangle "MediaPipe Pose\n33 landmarks" as pose
+  rectangle "Normalise\n99-D x 32 frames" as norm
+  rectangle "Bi-GRU ONNX Classifier\nfitify_pose_gru.onnx · 12 classes" as gru
+  rectangle "Form Metrics\nreps · ROM · tempo · symmetry" as metrics
+  rectangle "Overlay Renderer\nH.264 video" as overlay
+  pose -down-> norm
+  norm -down-> gru
+  gru -down-> metrics
+  metrics -down-> overlay
+}
+
+' ---------- INTERFACES ----------
+data -down-> pose : "  POST /analyze (video)"
+overlay -up-> data : "JSON + /video/<id>  "
+data -right-> cloud : "HTTPS"
+
+@enduml

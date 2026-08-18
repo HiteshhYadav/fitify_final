@@ -22,7 +22,45 @@ class PlanProvider extends ChangeNotifier {
   TrainingPlan? _plan;
   DateTime _startDate = DateTime.now();
   final Set<String> _completedIds = {};
+  // Calendar dates (yyyy-MM-dd) on which the user completed at least one
+  // session — the source of truth for streak + weekly-activity, so those
+  // numbers reflect real behaviour, not the plan schedule.
+  final Set<String> _completedDates = {};
   bool _restored = false;
+
+  static String _ymd(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Whether a session was completed on the given calendar day.
+  bool completedOn(DateTime day) => _completedDates.contains(_ymd(day));
+
+  /// Consecutive days (ending today, or yesterday if today is still open) with
+  /// at least one completed workout. 0 when there's no history yet.
+  int get currentStreak {
+    if (_completedDates.isEmpty) return 0;
+    var day = DateTime.now();
+    if (!_completedDates.contains(_ymd(day))) {
+      day = day.subtract(const Duration(days: 1)); // today not done yet is ok
+    }
+    var streak = 0;
+    while (_completedDates.contains(_ymd(day))) {
+      streak++;
+      day = day.subtract(const Duration(days: 1));
+    }
+    return streak;
+  }
+
+  /// Distinct days with a completed workout in the current Mon→Sun week.
+  int get completedDaysThisWeek {
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: now.weekday - 1));
+    var n = 0;
+    for (var i = 0; i < 7; i++) {
+      if (_completedDates.contains(_ymd(monday.add(Duration(days: i))))) n++;
+    }
+    return n;
+  }
 
   TrainingPlan? get plan => _plan;
   bool get hasPlan => _plan != null;
@@ -69,6 +107,28 @@ class PlanProvider extends ChangeNotifier {
   /// 0-based number of whole weeks since the plan began (drives progression).
   int get weekIndex => DateTime.now().difference(_startDate).inDays ~/ 7;
 
+  /// Reload this user's plan progress (start date + completed sessions) from
+  /// storage. Called by [AuthGate] on sign-in so each account restores its own
+  /// progression rather than inheriting the previous user's.
+  Future<void> loadForCurrentUser() async {
+    _restored = false;
+    _completedIds.clear();
+    _completedDates.clear();
+    await _restore();
+  }
+
+  /// Clear all plan state in memory (sign-out).
+  void reset() {
+    _profile = null;
+    _plan = null;
+    _program = const [];
+    _completedIds.clear();
+    _completedDates.clear();
+    _startDate = DateTime.now();
+    _restored = false;
+    notifyListeners();
+  }
+
   Future<void> _restore() async {
     final prog = await _storage.loadPlanProgress();
     if (prog != null) {
@@ -80,6 +140,11 @@ class PlanProvider extends ChangeNotifier {
       _completedIds
         ..clear()
         ..addAll(ids);
+      final dates =
+          (prog['completedDates'] as List?)?.cast<String>() ?? const [];
+      _completedDates
+        ..clear()
+        ..addAll(dates);
     } else {
       _startDate = DateTime.now();
       await _persist();
@@ -185,7 +250,9 @@ class PlanProvider extends ChangeNotifier {
   bool isComplete(PlannedSession s) => _completedIds.contains(s.id);
 
   Future<void> markComplete(PlannedSession s) async {
-    if (_completedIds.add(s.id)) {
+    final added = _completedIds.add(s.id);
+    final dated = _completedDates.add(_ymd(DateTime.now()));
+    if (added || dated) {
       await _persist();
       notifyListeners();
     }
@@ -195,7 +262,10 @@ class PlanProvider extends ChangeNotifier {
   /// the adapted [Workout]). No-ops for library workouts not in the plan.
   Future<void> markCompleteById(String id) async {
     final inPlan = _plan?.sessions.any((s) => s.id == id) ?? false;
-    if (inPlan && _completedIds.add(id)) {
+    if (!inPlan) return;
+    final added = _completedIds.add(id);
+    final dated = _completedDates.add(_ymd(DateTime.now()));
+    if (added || dated) {
       await _persist();
       notifyListeners();
     }
@@ -204,5 +274,6 @@ class PlanProvider extends ChangeNotifier {
   Future<void> _persist() => _storage.savePlanProgress({
         'startDate': _startDate.toIso8601String(),
         'completedIds': _completedIds.toList(),
+        'completedDates': _completedDates.toList(),
       });
 }

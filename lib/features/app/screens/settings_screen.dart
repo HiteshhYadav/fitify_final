@@ -8,7 +8,6 @@ import '../providers/theme_provider.dart';
 import '../providers/units_controller.dart';
 import '../widgets/app_widgets.dart';
 import 'info_screens.dart';
-import '../../onboarding/providers/onboarding_provider.dart';
 import 'edit_preferences_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -105,9 +104,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Center(
               child: TextButton(
                 onPressed: () async {
+                  // Actually end the Firebase (and Google) session. The root
+                  // AuthGate reacts to the auth-state change: it clears every
+                  // per-user provider and shows Login. Pop back so that gate
+                  // becomes visible; reopening the app will NOT auto-sign-in.
                   await FirestoreService().signOut();
                   if (context.mounted) {
-                    context.read<OnboardingProvider>().clearProfile();
                     Navigator.of(context).popUntil((route) => route.isFirst);
                   }
                 },

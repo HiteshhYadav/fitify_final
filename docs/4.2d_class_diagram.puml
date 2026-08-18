@@ -1,0 +1,72 @@
+@startuml Fitify_ClassDiagram
+title Fitify — Core Domain Model
+
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 12
+skinparam titleFontSize 16
+skinparam shadowing false
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #6E90C4
+  ArrowColor #6B7688
+  FontColor #26303F
+  AttributeFontColor #3A4560
+}
+
+class UserProfile {
+  +name : String
+  +gender : Gender
+  +height / weight / targetWeight
+  +currentBody / desiredBody
+  +recency : WorkoutRecency
+  +intensity : Intensity
+  +goals : List<Goal>
+  +activities : List<Activity>
+}
+
+class TrainingPlan {
+  +weekIndex : int
+  +sessions : List<PlannedSession>
+}
+class PlannedSession {
+  +title : String
+  +focus : String
+  +exercises : List<Exercise>
+}
+class Exercise {
+  +name : String
+  +muscle : String
+  +tags : List<String>
+  +sets / reps / rest
+}
+
+class AnalysisReport {
+  +exercise : AnalyzableExercise
+  +overallScore : int
+  +confidence : double
+  +repCount / holdSeconds
+  +avgRom / avgTempo / symmetry
+  +metrics : List<MetricScore>
+  +issues : List<DetectedIssue>
+  +recommendations : List<String>
+  +overlayVideoPath : String
+}
+class MetricScore {
+  +label : String
+  +score : int
+}
+class DetectedIssue {
+  +title : String
+  +severity : String
+}
+class ChatMessage {
+  +role : String
+  +text : String
+}
+
+UserProfile --> TrainingPlan : generates >
+TrainingPlan *-- PlannedSession
+PlannedSession *-- Exercise
+AnalysisReport *-- MetricScore
+AnalysisReport *-- DetectedIssue
+@enduml

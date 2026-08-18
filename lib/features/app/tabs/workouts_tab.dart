@@ -7,6 +7,8 @@ import '../../../core/widgets/glass.dart';
 import '../../../data/models/analysis.dart';
 import '../../../data/models/workout.dart';
 import '../../../data/repositories/workout_repository.dart';
+import '../../../data/services/workout_recommender.dart';
+import '../../onboarding/providers/onboarding_provider.dart';
 import '../providers/analysis_provider.dart';
 import '../providers/plan_provider.dart';
 import '../screens/all_reports_screen.dart';
@@ -39,14 +41,25 @@ class _WorkoutsTabState extends State<WorkoutsTab> {
   Widget build(BuildContext context) {
     final repo = context.read<WorkoutRepository>();
     final plan = context.watch<PlanProvider>();
+    final profile = context.watch<OnboardingProvider>().profile;
     final reports = context.watch<AnalysisProvider>().completed;
-    final recommended = repo.all().skip(1).take(3).toList();
+    // Personalized from the user's goals/experience/intensity/preferences.
+    final recommended = recommendedWorkouts(repo.all(), profile, count: 3);
 
-    final pct = (plan.weekProgress * 100).round();
-    final todayIdx = DateTime.now().weekday - 1;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final monday = today.subtract(Duration(days: now.weekday - 1));
     final week = [
-      for (var wd = 1; wd <= 7; wd++)
-        (plan.plan?.isTrainingDay(wd) ?? false) ? 1.0 : 0.22
+      for (var i = 0; i < 7; i++)
+        () {
+          final date = monday.add(Duration(days: i));
+          return DayActivity(
+            done: plan.completedOn(date),
+            scheduled: plan.plan?.isTrainingDay(i + 1) ?? false,
+            isToday: date == today,
+            isFuture: date.isAfter(today),
+          );
+        }()
     ];
 
     var workouts = _category == null ? repo.all() : repo.byCategory(_category!);
@@ -80,53 +93,34 @@ class _WorkoutsTabState extends State<WorkoutsTab> {
                   // ---- This Week ----
                   Text('This Week', style: AppTextStyles.heading),
                   const SizedBox(height: 14),
-                  LiquidPanel(
-                    child: Row(
-                      children: [
-                        RingProgress(
-                          value: plan.weekProgress.clamp(0.0, 1.0),
-                          size: 92,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text('$pct%',
-                                  style: AppTextStyles.statValue
-                                      .copyWith(fontSize: 22)),
-                              Text('done',
-                                  style: AppTextStyles.caption.copyWith(
-                                      color: AppColors.textTertiary)),
-                            ],
-                          ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _StatCard(
+                          icon: Icons.local_fire_department_rounded,
+                          iconColor: AppColors.warning,
+                          value: '${plan.currentStreak}',
+                          unit: plan.currentStreak == 1 ? 'day' : 'days',
+                          label: 'Current streak',
+                          hint: plan.currentStreak == 0
+                              ? 'Train today to start'
+                              : null,
                         ),
-                        const SizedBox(width: 20),
-                        Expanded(
-                          child: Column(
-                            children: [
-                              _ProgressStat(
-                                  icon: Icons.check_circle_rounded,
-                                  label: 'Workouts',
-                                  value:
-                                      '${plan.completedThisWeek} / ${plan.sessionsThisWeek}',
-                                  color: AppColors.accent),
-                              const SizedBox(height: 12),
-                              _ProgressStat(
-                                  icon: Icons.local_fire_department_rounded,
-                                  label: 'Calories burned',
-                                  value: '${plan.caloriesThisWeek} kcal',
-                                  color: AppColors.warning),
-                              const SizedBox(height: 12),
-                              _ProgressStat(
-                                  icon: Icons.timer_rounded,
-                                  label: 'Active time',
-                                  value: '${plan.activeMinutesThisWeek} min',
-                                  color: AppColors.success),
-                            ],
-                          ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _StatCard(
+                          icon: Icons.check_circle_rounded,
+                          iconColor: AppColors.accent,
+                          value: '${plan.completedDaysThisWeek}',
+                          unit: '/ ${plan.sessionsThisWeek}',
+                          label: 'Workouts done',
+                          hint: null,
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   LiquidPanel(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,14 +134,16 @@ class _WorkoutsTabState extends State<WorkoutsTab> {
                                 style:
                                     AppTextStyles.title.copyWith(fontSize: 15)),
                             const Spacer(),
-                            Text(
-                                '${plan.completedThisWeek}/${plan.sessionsThisWeek} done',
-                                style: AppTextStyles.caption.copyWith(
-                                    color: AppColors.textTertiary)),
+                            if (plan.caloriesThisWeek > 0 ||
+                                plan.activeMinutesThisWeek > 0)
+                              Text(
+                                  '${plan.caloriesThisWeek} kcal · ${plan.activeMinutesThisWeek} min',
+                                  style: AppTextStyles.caption.copyWith(
+                                      color: AppColors.textTertiary)),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        WeeklyBars(values: week, todayIndex: todayIdx),
+                        const SizedBox(height: 18),
+                        WeeklyActivity(days: week),
                       ],
                     ),
                   ),
@@ -270,29 +266,52 @@ class _WorkoutsTabState extends State<WorkoutsTab> {
   }
 }
 
-class _ProgressStat extends StatelessWidget {
-  const _ProgressStat(
-      {required this.icon,
-      required this.label,
-      required this.value,
-      required this.color});
+/// Compact Apple-Fitness-style metric tile (streak / weekly completion).
+class _StatCard extends StatelessWidget {
+  const _StatCard({
+    required this.icon,
+    required this.iconColor,
+    required this.value,
+    required this.unit,
+    required this.label,
+    this.hint,
+  });
   final IconData icon;
-  final String label;
+  final Color iconColor;
   final String value;
-  final Color color;
+  final String unit;
+  final String label;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: color),
-        const SizedBox(width: 10),
-        Expanded(
-            child: Text(label,
-                style: AppTextStyles.caption
-                    .copyWith(color: AppColors.textSecondary))),
-        Text(value, style: AppTextStyles.label),
-      ],
+    return LiquidPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: iconColor),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(value,
+                  style: AppTextStyles.statValue.copyWith(fontSize: 26)),
+              const SizedBox(width: 4),
+              Text(unit,
+                  style: AppTextStyles.caption
+                      .copyWith(color: AppColors.textTertiary, fontSize: 12)),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(hint ?? label,
+              style: AppTextStyles.caption.copyWith(
+                  color: hint != null
+                      ? AppColors.textTertiary
+                      : AppColors.textSecondary)),
+        ],
+      ),
     );
   }
 }
