@@ -1,4 +1,5 @@
-# Fitify
+# Fitify : AI-Driven Virtual Fitness Trainer Using Pose Estimation and Muscle Signal Analysis
+
 
 Fitify is a cross-platform fitness application built with Flutter. It generates a
 personalised training program from a short onboarding questionnaire, guides the
