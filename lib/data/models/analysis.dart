@@ -36,12 +36,20 @@ class MetricScore {
   final String label;
   final int score; // 0..100
   const MetricScore(this.label, this.score);
+
+  Map<String, dynamic> toJson() => {'label': label, 'score': score};
+  factory MetricScore.fromJson(Map<String, dynamic> j) =>
+      MetricScore((j['label'] as String?) ?? '', (j['score'] as num?)?.round() ?? 0);
 }
 
 class DetectedIssue {
   final String title;
   final String severity; // 'minor' | 'moderate' | 'major'
   const DetectedIssue(this.title, this.severity);
+
+  Map<String, dynamic> toJson() => {'title': title, 'severity': severity};
+  factory DetectedIssue.fromJson(Map<String, dynamic> j) => DetectedIssue(
+      (j['title'] as String?) ?? '', (j['severity'] as String?) ?? 'minor');
 }
 
 class AnalysisReport {
@@ -101,6 +109,82 @@ class AnalysisReport {
     this.angleSignal = const [],
     this.signalUnit,
   });
+
+  /// Firestore shape for `users/{uid}/analysisHistory/{id}` — the full report
+  /// metrics plus a reference to the generated overlay video.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'exercise': exercise.slug,
+        'createdAt': createdAt.toIso8601String(),
+        'status': status.name,
+        'overallScore': overallScore,
+        'metrics': [for (final m in metrics) m.toJson()],
+        'issues': [for (final i in issues) i.toJson()],
+        'recommendations': recommendations,
+        'repCount': repCount,
+        'holdSeconds': holdSeconds,
+        // Reference to the rendered skeleton-overlay clip (server URL) and the
+        // source clip on this device.
+        'overlayVideoPath': overlayVideoPath,
+        'videoPath': videoPath,
+        'overlayIsNetwork': overlayIsNetwork,
+        'confidence': confidence,
+        'avgRom': avgRom,
+        'avgTempo': avgTempo,
+        'symmetry': symmetry,
+        'romPerRep': romPerRep,
+        'tempoPerRep': tempoPerRep,
+        'angleSignal': angleSignal,
+        'signalUnit': signalUnit,
+      };
+
+  factory AnalysisReport.fromJson(Map<String, dynamic> j) {
+    List<double> dbl(dynamic v) => [
+          for (final e in (v as List? ?? []))
+            if (e is num && e.toDouble().isFinite) e.toDouble(),
+        ];
+    double? finite(dynamic v) =>
+        (v is num && v.toDouble().isFinite) ? v.toDouble() : null;
+    final slug = j['exercise'] as String?;
+    return AnalysisReport(
+      id: (j['id'] as String?) ?? 'r${DateTime.now().microsecondsSinceEpoch}',
+      exercise: AnalyzableExercise.values.firstWhere(
+        (e) => e.slug == slug,
+        orElse: () => AnalyzableExercise.squat,
+      ),
+      createdAt:
+          DateTime.tryParse((j['createdAt'] as String?) ?? '') ?? DateTime.now(),
+      status: AnalysisStatus.values.firstWhere(
+        (s) => s.name == j['status'],
+        orElse: () => AnalysisStatus.complete,
+      ),
+      overallScore: (j['overallScore'] as num?)?.round() ?? 0,
+      metrics: [
+        for (final m in (j['metrics'] as List? ?? []))
+          MetricScore.fromJson(Map<String, dynamic>.from(m as Map)),
+      ],
+      issues: [
+        for (final i in (j['issues'] as List? ?? []))
+          DetectedIssue.fromJson(Map<String, dynamic>.from(i as Map)),
+      ],
+      recommendations: [
+        for (final r in (j['recommendations'] as List? ?? [])) r as String,
+      ],
+      repCount: (j['repCount'] as num?)?.round(),
+      holdSeconds: (j['holdSeconds'] as num?)?.round(),
+      overlayVideoPath: j['overlayVideoPath'] as String?,
+      videoPath: j['videoPath'] as String?,
+      overlayIsNetwork: (j['overlayIsNetwork'] as bool?) ?? false,
+      confidence: finite(j['confidence']),
+      avgRom: finite(j['avgRom']),
+      avgTempo: finite(j['avgTempo']),
+      symmetry: finite(j['symmetry']),
+      romPerRep: dbl(j['romPerRep']),
+      tempoPerRep: dbl(j['tempoPerRep']),
+      angleSignal: dbl(j['angleSignal']),
+      signalUnit: j['signalUnit'] as String?,
+    );
+  }
 
   AnalysisReport copyWith({
     AnalysisStatus? status,

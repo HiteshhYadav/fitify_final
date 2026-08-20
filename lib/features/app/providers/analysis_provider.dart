@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../data/models/analysis.dart';
 import '../../../data/repositories/analysis_repository.dart';
+import '../../../data/services/firestore_service.dart';
 
 /// Base URL of the local analysis server (scripts/analysis_server.py).
 /// On the iOS simulator, 127.0.0.1 maps to the host Mac running the server.
@@ -16,15 +17,39 @@ const String kAnalysisServer = 'http://127.0.0.1:8000';
 /// If the server is unreachable, it falls back to an offline mock so the app
 /// always runs.
 class AnalysisProvider extends ChangeNotifier {
-  AnalysisProvider(this._repo);
+  AnalysisProvider(this._repo, {FirestoreService? firestore})
+      : _firestore = firestore;
 
   // ignore: unused_field — kept so the offline repo can be rewired for demos.
   final AnalysisRepository _repo;
+  final FirestoreService? _firestore;
   final List<AnalysisReport> _reports = [];
 
   List<AnalysisReport> get reports => List.unmodifiable(_reports);
   List<AnalysisReport> get completed =>
       _reports.where((r) => r.status == AnalysisStatus.complete).toList();
+
+  /// Load this uid's saved reports (metrics + overlay-video reference).
+  /// Called by AuthGate on sign-in so history follows the account.
+  Future<void> loadForCurrentUser() async {
+    _reports.clear();
+    notifyListeners();
+    final raw = await _firestore?.loadAnalysisReports() ?? const [];
+    for (final j in raw) {
+      try {
+        _reports.add(AnalysisReport.fromJson(j));
+      } catch (_) {
+        // Skip a malformed doc rather than losing the whole history.
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Drop in-memory reports (sign-out) — the account keeps its cloud copy.
+  void reset() {
+    _reports.clear();
+    notifyListeners();
+  }
 
   /// Uploads [videoPath] to the analysis server for a real form breakdown.
   /// Returns null when the server is unreachable — the UI shows an honest
@@ -45,6 +70,13 @@ class AnalysisProvider extends ChangeNotifier {
     if (report != null) {
       _reports.insert(0, report);
       notifyListeners();
+      // Persist the finished report (metrics + overlay-video reference) before
+      // returning, so a completed analysis always has its stored record.
+      try {
+        await _firestore?.saveAnalysisReport(report.id, report.toJson());
+      } catch (e) {
+        debugPrint('Saving analysis report failed: $e');
+      }
     }
     return report;
   }

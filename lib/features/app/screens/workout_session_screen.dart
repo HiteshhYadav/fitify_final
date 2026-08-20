@@ -7,6 +7,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../data/models/workout.dart';
 import '../../../data/services/coach_copy.dart';
+import '../main_shell.dart';
 import '../providers/plan_provider.dart';
 import '../widgets/app_widgets.dart';
 
@@ -31,6 +32,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   bool _resting = false;
   bool _paused = false;
   int _remaining = 0;
+  // Guards against the timer (or a second Skip tap) re-entering _finish while
+  // the completion is still being written — that double-fire is what left the
+  // provider in an inconsistent state.
+  bool _finishing = false;
 
   List<Exercise> get _exercises => widget.workout.exercises;
   Exercise get _current => _exercises[_index];
@@ -50,7 +55,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   }
 
   void _tick(Timer t) {
-    if (_paused) return;
+    if (_paused || _finishing) return;
+    var done = false;
     setState(() {
       if (_resting) {
         _remaining--;
@@ -60,23 +66,31 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         }
       } else if (_current.isTimed) {
         _remaining--;
-        if (_remaining <= 0) _complete();
+        if (_remaining <= 0) done = _advance();
       }
     });
+    // Finish OUTSIDE setState: showing a dialog and notifying providers from
+    // inside a setState callback ran the completion in the wrong frame, which
+    // is why Home could still read the old status.
+    if (done) _finish();
   }
 
-  /// Finish current exercise → rest then next, or end the workout.
-  void _complete() {
-    if (_index >= _exercises.length - 1) {
-      _finish();
-      return;
-    }
+  /// Advance past the current exercise (rest → next). Returns true when that
+  /// was the last exercise, i.e. the workout is over.
+  bool _advance() {
+    if (_index >= _exercises.length - 1) return true;
     _index++;
     _resting = true;
     _remaining = _restSeconds;
+    return false;
   }
 
-  void _skip() => setState(_complete);
+  void _skip() {
+    if (_finishing) return;
+    var done = false;
+    setState(() => done = _advance());
+    if (done) _finish();
+  }
 
   void _previous() {
     if (_index == 0 && !_resting) return;
@@ -90,12 +104,24 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     });
   }
 
-  void _finish() {
+  Future<void> _finish() async {
+    if (_finishing) return;
+    _finishing = true;
     _timer?.cancel();
+
     final plan = context.read<PlanProvider>();
-    plan.markCompleteById(widget.workout.id);
-    final message = CoachCopy.sessionComplete(plan.completedThisWeek);
-    showDialog<void>(
+    // Await the write BEFORE navigating so Home is already rebuilt with this
+    // day completed by the time it becomes visible. The provider updates its
+    // in-memory state + timeline synchronously inside this call; the await is
+    // for durability. Capped so a slow cloud write can never hang the UI —
+    // local persistence has landed well before that.
+    await plan
+        .markCompleteById(widget.workout.id, performed: widget.workout)
+        .timeout(const Duration(seconds: 4), onTimeout: () {});
+    if (!mounted) return;
+
+    final message = CoachCopy.sessionComplete(plan.currentStreak);
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
@@ -108,16 +134,18 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              Navigator.of(context).pop();
-            },
+            onPressed: () => Navigator.of(ctx).pop(),
             child: Text('Done',
                 style: AppTextStyles.label.copyWith(color: AppColors.accent)),
           ),
         ],
       ),
     );
+    if (!mounted) return;
+    // Leave BOTH the session and the finished day's detail page, then land on
+    // Home — never back on the workout that was just completed.
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    MainShell.requestTab(MainShell.homeTab);
   }
 
   Future<void> _exit() async {

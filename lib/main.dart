@@ -66,7 +66,8 @@ class FitifyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => UnitsController(storage)),
         ChangeNotifierProvider(create: (_) => OnboardingProvider(storage)),
         ChangeNotifierProvider(
-            create: (_) => AnalysisProvider(MockAnalysisRepository())),
+            create: (_) =>
+                AnalysisProvider(MockAnalysisRepository(), firestore: firestore)),
 
         // Plan is regenerated whenever the profile changes.
         ChangeNotifierProxyProvider<OnboardingProvider, PlanProvider>(
@@ -78,7 +79,8 @@ class FitifyApp extends StatelessWidget {
         // profile + plan + recent progress (kept short — not the whole history).
         ChangeNotifierProxyProvider2<OnboardingProvider, PlanProvider,
             AssistantProvider>(
-          create: (_) => AssistantProvider(_buildAssistantRepo()),
+          create: (_) =>
+              AssistantProvider(_buildAssistantRepo(), firestore: firestore),
           update: (_, onb, plan, assistant) {
             final brief = CoachCopy.assistantBrief(onb.profile, plan.plan);
             final progress = plan.hasPlan

@@ -37,44 +37,66 @@ class HomeTab extends StatelessWidget {
         ? profile.name!.trim()
         : 'Athlete';
     final plan = context.watch<PlanProvider>();
+    final doneToday = plan.completedOn(DateTime.now());
 
     return SafeArea(
       bottom: false,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
         children: [
-          // ---- Greeting + streak ----
+          // ---- Header: name + today's context, streak chip on real activity ----
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(CoachCopy.greetingTitle(name),
-                        style: AppTextStyles.display.copyWith(fontSize: 26)),
-                    const SizedBox(height: 4),
-                    Text(CoachCopy.greetingSub(profile, plan.plan),
-                        style: AppTextStyles.body
-                            .copyWith(color: AppColors.textSecondary)),
+                        style: AppTextStyles.display
+                            .copyWith(fontSize: 28, height: 1.1)),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        if (doneToday) ...[
+                          Icon(Icons.check_circle_rounded,
+                              size: 14, color: AppColors.success),
+                          const SizedBox(width: 5),
+                        ],
+                        Flexible(
+                          child: Text(
+                            doneToday
+                                ? 'Session complete'
+                                : CoachCopy.greetingSub(profile, plan.plan),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyles.body.copyWith(
+                                color: doneToday
+                                    ? AppColors.success
+                                    : AppColors.textSecondary,
+                                fontSize: 14.5),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
               // A "🔥 0" chip reads as failure — only celebrate real activity.
-              if (plan.completedThisWeek > 0) ...[
+              if (plan.currentStreak > 0) ...[
                 const SizedBox(width: 12),
                 Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                   decoration: BoxDecoration(
                     color: AppColors.warning.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
                     children: [
-                      const Text('🔥', style: TextStyle(fontSize: 15)),
+                      const Text('🔥', style: TextStyle(fontSize: 14)),
                       const SizedBox(width: 5),
-                      Text('${plan.completedThisWeek}',
+                      Text('${plan.currentStreak}',
                           style: AppTextStyles.label
                               .copyWith(color: AppColors.warning)),
                     ],
@@ -83,7 +105,7 @@ class HomeTab extends StatelessWidget {
               ],
             ],
           ),
-          const SizedBox(height: 22),
+          const SizedBox(height: 24),
 
           // ---- Program timeline ----
           if (plan.program.isEmpty)

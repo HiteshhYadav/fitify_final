@@ -2,15 +2,19 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/models/chat_message.dart';
 import '../../../data/repositories/assistant_repository.dart';
+import '../../../data/services/firestore_service.dart';
 
 /// Holds the assistant conversation. Calls the repository for replies, so a
 /// real LLM can be dropped in by swapping the repository binding.
 class AssistantProvider extends ChangeNotifier {
-  AssistantProvider(this._repo) {
+  AssistantProvider(this._repo, {FirestoreService? firestore})
+      : _firestore = firestore {
     _messages.add(_greeting());
   }
 
   final AssistantRepository _repo;
+  final FirestoreService? _firestore;
+  static const _threadId = 'main';
   final List<ChatMessage> _messages = [];
   bool _typing = false;
   String _context = '';
@@ -32,6 +36,36 @@ class AssistantProvider extends ChangeNotifier {
     _typing = false;
     _context = '';
     notifyListeners();
+  }
+
+  /// Restore this uid's saved conversation (most recent thread) on sign-in.
+  Future<void> loadForCurrentUser() async {
+    reset();
+    final threads = await _firestore?.loadChatThreads() ?? const [];
+    if (threads.isEmpty) return;
+    final raw = (threads.first['messages'] as List?) ?? const [];
+    final restored = <ChatMessage>[];
+    for (final m in raw) {
+      try {
+        restored.add(ChatMessage.fromJson(Map<String, dynamic>.from(m as Map)));
+      } catch (_) {
+        // Skip a malformed message rather than dropping the thread.
+      }
+    }
+    if (restored.isEmpty) return;
+    _messages
+      ..clear()
+      ..addAll(restored);
+    notifyListeners();
+  }
+
+  Future<void> _persistThread() async {
+    try {
+      await _firestore?.saveChatThread(
+          _threadId, [for (final m in _messages) m.toJson()]);
+    } catch (e) {
+      debugPrint('Saving chat thread failed: $e');
+    }
   }
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
@@ -66,6 +100,7 @@ class AssistantProvider extends ChangeNotifier {
         role: ChatRole.assistant, text: answer, time: DateTime.now()));
     _typing = false;
     notifyListeners();
+    await _persistThread(); // keep the thread durable per uid
   }
 
   static const List<String> suggestions = [

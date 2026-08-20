@@ -64,10 +64,12 @@ class _AssistantTabState extends State<AssistantTab> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('AI Coach', style: AppTextStyles.title),
-                    Text('Always here to help',
+                    Text('AI Coach',
+                        style: AppTextStyles.title.copyWith(fontSize: 17)),
+                    const SizedBox(height: 1),
+                    Text('Knows your plan and goals',
                         style: AppTextStyles.caption
-                            .copyWith(color: AppColors.success)),
+                            .copyWith(color: AppColors.textTertiary)),
                   ],
                 ),
               ],
@@ -86,8 +88,9 @@ class _AssistantTabState extends State<AssistantTab> {
             ),
           ),
           if (messages.length <= 1)
-            SizedBox(
+            Container(
               height: 40,
+              margin: const EdgeInsets.only(bottom: 10),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),

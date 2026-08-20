@@ -27,36 +27,15 @@ class CoachCopy {
     return '$part, $name';
   }
 
-  /// Sub-line under the greeting — reflects the day's plan & goal.
+  /// Sub-line under the greeting. Deliberately short and factual — it states
+  /// what today actually is (the session focus, or rest), not a motivational
+  /// quote. Reads like a premium fitness dashboard, not generated filler.
   static String greetingSub(UserProfile p, TrainingPlan? plan) {
-    final today = plan?.sessionForToday(DateTime.now());
-    final isTrainingToday =
-        plan != null && plan.isTrainingDay(DateTime.now().weekday);
-
-    if (!isTrainingToday && plan != null) {
-      return _pick(const [
-        'Rest day. Recovery is where the work pays off.',
-        'Active recovery today — move easy, breathe deep.',
-        'No session scheduled. Let the muscles rebuild.',
-      ], _daySeed());
-    }
-
-    final focus = today?.focus.toLowerCase();
-    final goalLine = switch (_primaryGoal(p)) {
-      FitnessGoal.loseWeight => [
-          'Lean work today. Keep the rests short.',
-          'Let\'s shed a little more — $focus is on deck.',
-        ],
-      FitnessGoal.buildMuscle => [
-          'Time to build. $focus, full effort.',
-          'Slow the reps down, own every $focus set.',
-        ],
-      _ => [
-          'Today is ${focus ?? 'movement'}. Let\'s move well.',
-          'Show up for $focus — your future self says thanks.',
-        ],
-    };
-    return _pick(goalLine, _daySeed());
+    if (plan == null) return 'Setting up your plan';
+    final isTrainingToday = plan.isTrainingDay(DateTime.now().weekday);
+    if (!isTrainingToday) return 'Rest day · recovery';
+    final today = plan.sessionForToday(DateTime.now());
+    return '${today.focus} · ${today.estMinutes} min';
   }
 
   /// One-line nudge for the "Today's workout" card CTA area.

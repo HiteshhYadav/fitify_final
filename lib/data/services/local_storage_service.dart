@@ -82,6 +82,26 @@ class LocalStorageService {
     }
   }
 
+  /// Plan progress + the finished session's exercise-level history, written
+  /// together. Local cache first (instant, offline-safe), then ONE Firestore
+  /// batch so progress and history can never diverge.
+  Future<void> saveWorkoutCompletion({
+    required Map<String, dynamic> progress,
+    required String workoutId,
+    required Map<String, dynamic> session,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_scoped(_planProgressBase), jsonEncode(progress));
+    await _firestore?.saveWorkoutCompletion(
+      progress: progress,
+      workoutId: workoutId,
+      session: session,
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> loadWorkoutHistory() async =>
+      await _firestore?.loadWorkoutHistory() ?? const [];
+
   /// Clears the current scope's cached profile + plan progress (sign-out).
   Future<void> clearUserCache() async {
     final prefs = await SharedPreferences.getInstance();

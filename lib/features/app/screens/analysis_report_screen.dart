@@ -280,13 +280,13 @@ class AnalysisReportScreen extends StatelessWidget {
                     (_) => RepBarChart(
                         values: report.romPerRep,
                         suffix: '%',
-                        color: AppColors.accent,
+                        thresholdColored: true,
                         height: 240),
                   ),
                   child: RepBarChart(
                       values: report.romPerRep,
                       suffix: '%',
-                      color: AppColors.accent,
+                      thresholdColored: true,
                       height: 140),
                 ),
               if (hasReps && report.tempoPerRep.isNotEmpty)
@@ -311,65 +311,6 @@ class AnalysisReportScreen extends StatelessWidget {
                       height: 140),
                 ),
               const SizedBox(height: 24),
-            ],
-
-            // ── DETECTED ISSUES ────────────────────────────────────────────
-            if (report.issues.isNotEmpty) ...[
-              _SectionLabel(
-                title: 'Detected Issues',
-                subtitle: 'Form problems flagged by the model',
-                icon: Icons.warning_amber_rounded,
-              ),
-              const SizedBox(height: 14),
-              for (final issue in report.issues) _IssueRow(issue: issue),
-              const SizedBox(height: 12),
-            ],
-
-            // ── RECOMMENDATIONS ────────────────────────────────────────────
-            if (report.recommendations.isNotEmpty) ...[
-              _SectionLabel(
-                title: 'Recommendations',
-                subtitle: 'What to work on next',
-                icon: Icons.lightbulb_outline_rounded,
-              ),
-              const SizedBox(height: 14),
-              DarkCard(
-                child: Column(
-                  children: [
-                    for (var i = 0;
-                        i < report.recommendations.length;
-                        i++) ...[
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            margin: const EdgeInsets.only(top: 2),
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: AppColors.success.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Icon(Icons.check_rounded,
-                                color: AppColors.success, size: 14),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(report.recommendations[i],
-                                style: AppTextStyles.body.copyWith(
-                                    color: AppColors.textPrimary,
-                                    fontSize: 14.5)),
-                          ),
-                        ],
-                      ),
-                      if (i < report.recommendations.length - 1)
-                        Divider(
-                            height: 22,
-                            color: AppColors.border,
-                            thickness: 0.5),
-                    ],
-                  ],
-                ),
-              ),
             ],
           ],
         ),
@@ -493,12 +434,11 @@ class _DetectedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.auto_awesome_rounded,
-              size: 13, color: Color(0xFFA855F7)),
+          Icon(Icons.auto_awesome_rounded, size: 13, color: AppColors.accent),
           const SizedBox(width: 5),
           Text('AI Detected · ',
               style: AppTextStyles.caption.copyWith(
-                color: const Color(0xFFA855F7),
+                color: AppColors.accent,
                 fontWeight: FontWeight.w700,
                 fontSize: 11,
               )),
@@ -780,7 +720,23 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
           borderRadius: BorderRadius.circular(20),
         ),
         alignment: Alignment.center,
-        child: const CircularProgressIndicator(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: AppColors.accent.withValues(alpha: 0.8),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text('Loading overlay…',
+                style: AppTextStyles.caption
+                    .copyWith(color: AppColors.textTertiary)),
+          ],
+        ),
       );
     }
 
@@ -957,69 +913,6 @@ class _MetricBar extends StatelessWidget {
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Issue row
-// ─────────────────────────────────────────────────────────────────────────────
-class _IssueRow extends StatelessWidget {
-  const _IssueRow({required this.issue});
-  final DetectedIssue issue;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = _severityColor(issue.severity);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceElevated,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: c.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: c.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(Icons.warning_amber_rounded, color: c, size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-              child: Text(issue.title,
-                  style: AppTextStyles.title.copyWith(fontSize: 14.5))),
-          const SizedBox(width: 10),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-            decoration: BoxDecoration(
-              color: c.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(issue.severity,
-                style: AppTextStyles.caption.copyWith(
-                    color: c, fontWeight: FontWeight.w700, fontSize: 11)),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-Color _scoreColor(int s) {
-  if (s >= 85) return AppColors.success;
-  if (s >= 70) return AppColors.warning;
-  return AppColors.danger;
-}
-
-Color _severityColor(String sev) {
-  switch (sev) {
-    case 'major':
-      return AppColors.danger;
-    case 'moderate':
-      return AppColors.warning;
-    default:
-      return AppColors.textSecondary;
-  }
-}
+/// Score → color. 60+ reads as good (green); below 60 as a warning (orange).
+/// Presentation only — the score value itself is unchanged.
+Color _scoreColor(int s) => s >= 60 ? AppColors.success : AppColors.warning;

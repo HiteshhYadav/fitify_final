@@ -561,6 +561,7 @@ class RepBarChart extends StatelessWidget {
     this.reference,
     this.suffix = '',
     this.height = 150,
+    this.thresholdColored = false,
   });
 
   final List<double> values;
@@ -568,6 +569,16 @@ class RepBarChart extends StatelessWidget {
   final double? reference;
   final String suffix; // '%' or 's'
   final double height;
+
+  /// When true (used for Range of Motion %), bars are colored by value:
+  /// a smooth orange→green ramp below 60, and consistently green at 60+.
+  final bool thresholdColored;
+
+  static Color _thresholdColor(double v) {
+    if (v >= 60) return AppColors.success;
+    return Color.lerp(AppColors.warning, AppColors.success,
+        (v / 60).clamp(0.0, 1.0))!;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -609,25 +620,30 @@ class RepBarChart extends StatelessWidget {
                           fontWeight: FontWeight.w700),
                     ),
                     const SizedBox(height: 3),
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(
-                          begin: 0,
-                          end: (clean[i] / scale).clamp(0.03, 1.0)),
-                      duration: Duration(milliseconds: 500 + i * 70),
-                      curve: Curves.easeOut,
-                      builder: (_, v, _) => Container(
-                        height: height * v,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [c, c.withValues(alpha: 0.55)],
+                    Builder(builder: (_) {
+                      final bc = thresholdColored
+                          ? _thresholdColor(clean[i])
+                          : c;
+                      return TweenAnimationBuilder<double>(
+                        tween: Tween(
+                            begin: 0,
+                            end: (clean[i] / scale).clamp(0.03, 1.0)),
+                        duration: Duration(milliseconds: 500 + i * 70),
+                        curve: Curves.easeOut,
+                        builder: (_, v, _) => Container(
+                          height: height * v,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [bc, bc.withValues(alpha: 0.55)],
+                            ),
+                            borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(6)),
                           ),
-                          borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(6)),
                         ),
-                      ),
-                    ),
+                      );
+                    }),
                     const SizedBox(height: 6),
                     Text('${i + 1}',
                         style: AppTextStyles.caption.copyWith(

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../data/models/onboarding_enums.dart';
 import '../../../data/models/training_plan.dart';
+import '../../../data/models/workout.dart';
 import '../../../data/models/user_profile.dart';
 import '../../../data/services/local_storage_service.dart';
 import '../../../data/services/plan_engine.dart';
@@ -26,6 +27,10 @@ class PlanProvider extends ChangeNotifier {
   // session — the source of truth for streak + weekly-activity, so those
   // numbers reflect real behaviour, not the plan schedule.
   final Set<String> _completedDates = {};
+  // Program day numbers (1..28) the user has actually finished. The timeline
+  // needs this, not a per-date flag: plan session ids repeat across the 28 days
+  // AND a user can finish two days in one sitting, which a boolean can't model.
+  final Set<int> _completedDays = {};
   bool _restored = false;
 
   static String _ymd(DateTime d) =>
@@ -33,6 +38,21 @@ class PlanProvider extends ChangeNotifier {
 
   /// Whether a session was completed on the given calendar day.
   bool completedOn(DateTime day) => _completedDates.contains(_ymd(day));
+
+  /// A program day counts as done once finished, or once the calendar has moved
+  /// past it (existing behaviour for skipped days).
+  bool isDayComplete(int day) =>
+      _completedDays.contains(day) || day < currentDay;
+
+  /// The day the user is on now: the first day at or after today's calendar day
+  /// that hasn't been finished. Finishing the active day therefore advances to
+  /// the next one immediately — even for a second workout on the same date.
+  int get activeDayNumber {
+    for (var d = currentDay; d <= kProgramDays; d++) {
+      if (!_completedDays.contains(d)) return d;
+    }
+    return kProgramDays;
+  }
 
   /// Consecutive days (ending today, or yesterday if today is still open) with
   /// at least one completed workout. 0 when there's no history yet.
@@ -114,7 +134,12 @@ class PlanProvider extends ChangeNotifier {
     _restored = false;
     _completedIds.clear();
     _completedDates.clear();
+    _completedDays.clear();
+    _history = const [];
     await _restore();
+    // Exercise-level history for THIS uid (cloud-only; empty when offline).
+    _history = await _storage.loadWorkoutHistory();
+    notifyListeners();
   }
 
   /// Clear all plan state in memory (sign-out).
@@ -124,6 +149,8 @@ class PlanProvider extends ChangeNotifier {
     _program = const [];
     _completedIds.clear();
     _completedDates.clear();
+    _completedDays.clear();
+    _history = const [];
     _startDate = DateTime.now();
     _restored = false;
     notifyListeners();
@@ -145,6 +172,10 @@ class PlanProvider extends ChangeNotifier {
       _completedDates
         ..clear()
         ..addAll(dates);
+      final doneDays = (prog['completedDays'] as List?) ?? const [];
+      _completedDays
+        ..clear()
+        ..addAll(doneDays.map((e) => (e as num).toInt()));
     } else {
       _startDate = DateTime.now();
       await _persist();
@@ -177,15 +208,15 @@ class PlanProvider extends ChangeNotifier {
   /// program and advancing the engine's week every 7 days (so volume ramps).
   /// Cached here — never recomputed on a widget rebuild.
   List<ProgramStage> _buildProgram(UserProfile p) {
-    final cur = currentDay;
+    final activeDay = activeDayNumber;
     final names = _stageNames(p);
     final days = <ProgramDay>[];
     for (var d = 1; d <= kProgramDays; d++) {
       final wkPlan = _engine.generate(p, week: (d - 1) ~/ 7);
       final session = wkPlan.sessions[(d - 1) % wkPlan.sessions.length];
-      final status = d < cur
+      final status = isDayComplete(d)
           ? DayStatus.done
-          : (d == cur ? DayStatus.active : DayStatus.upcoming);
+          : (d == activeDay ? DayStatus.active : DayStatus.upcoming);
       days.add(ProgramDay(day: d, session: session, status: status));
     }
     final stages = <ProgramStage>[];
@@ -249,31 +280,87 @@ class PlanProvider extends ChangeNotifier {
 
   bool isComplete(PlannedSession s) => _completedIds.contains(s.id);
 
-  Future<void> markComplete(PlannedSession s) async {
-    final added = _completedIds.add(s.id);
-    final dated = _completedDates.add(_ymd(DateTime.now()));
-    if (added || dated) {
-      await _persist();
-      notifyListeners();
-    }
-  }
+  /// Workout history for this user, newest first (exercise-level detail lives
+  /// in each entry). Restored from Firestore on sign-in.
+  List<Map<String, dynamic>> _history = const [];
+  List<Map<String, dynamic>> get workoutHistory => _history;
+
+  Future<void> markComplete(PlannedSession s) =>
+      _recordCompletion(s.id, performed: s.asWorkout());
 
   /// Marks a session done by id (used by the session screen, which only holds
-  /// the adapted [Workout]). No-ops for library workouts not in the plan.
-  Future<void> markCompleteById(String id) async {
+  /// the adapted [Workout]). Library workouts not in the plan still count as
+  /// activity for the streak, but don't tick a plan session.
+  Future<void> markCompleteById(String id, {Workout? performed}) =>
+      _recordCompletion(id, performed: performed);
+
+  /// Exercise-level record of what was actually performed.
+  Map<String, dynamic> _historyEntry(String id, Workout? w, int day) => {
+        'workoutId': id,
+        'programDay': day,
+        'title': w?.title,
+        'category': w?.category.name,
+        'difficulty': w?.difficulty.name,
+        'completedAt': DateTime.now().toIso8601String(),
+        'estMinutes': w?.minutes,
+        'estCalories': w?.calories,
+        'exerciseCount': w?.exercises.length ?? 0,
+        'exercises': [
+          for (final e in (w?.exercises ?? const <Exercise>[]))
+            {
+              'name': e.name,
+              'muscle': e.muscle.name,
+              'modality': e.modality.name,
+              // reps OR a timed hold/duration — whichever this move uses.
+              'reps': e.reps,
+              'durationSec': e.durationSec,
+            },
+        ],
+      };
+
+  /// Single completion path: update in-memory state, rebuild the Home timeline
+  /// so the day flips to done (and the next becomes active) immediately, then
+  /// persist. The rebuild is what was missing — without it Home kept showing
+  /// stale day statuses until the app restarted.
+  Future<void> _recordCompletion(String id, {Workout? performed}) async {
     final inPlan = _plan?.sessions.any((s) => s.id == id) ?? false;
-    if (!inPlan) return;
-    final added = _completedIds.add(id);
-    final dated = _completedDates.add(_ymd(DateTime.now()));
-    if (added || dated) {
-      await _persist();
-      notifyListeners();
+    final day = activeDayNumber; // captured BEFORE the sets change
+    var changed = _completedDates.add(_ymd(DateTime.now()));
+    if (inPlan) {
+      if (_completedIds.add(id)) changed = true;
+      // Tick off the day the user is actually on. Session ids repeat across the
+      // 28-day timeline, so the day number is what flips a specific day to done
+      // and moves the active marker forward.
+      if (_completedDays.add(day)) changed = true;
     }
+    if (!changed) return;
+    _regenerate(); // recomputes _program with the new completion + notifies
+
+    // Progress + history in one write, so a completed workout always has its
+    // history entry (and vice-versa).
+    final entry = _historyEntry(
+        id, performed ?? _sessionById(id)?.asWorkout(), day);
+    _history = [entry, ..._history];
+    await _storage.saveWorkoutCompletion(
+      progress: _progressJson(),
+      workoutId: '${_ymd(DateTime.now())}_$id',
+      session: entry,
+    );
   }
 
-  Future<void> _persist() => _storage.savePlanProgress({
+  PlannedSession? _sessionById(String id) {
+    for (final s in _plan?.sessions ?? const <PlannedSession>[]) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> _progressJson() => {
         'startDate': _startDate.toIso8601String(),
         'completedIds': _completedIds.toList(),
         'completedDates': _completedDates.toList(),
-      });
+        'completedDays': _completedDays.toList(),
+      };
+
+  Future<void> _persist() => _storage.savePlanProgress(_progressJson());
 }

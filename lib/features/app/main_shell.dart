@@ -15,10 +15,20 @@ import 'tabs/workouts_tab.dart';
 /// The main app shell. Tabs: Home · Workouts · Analyze · Assistant · Profile.
 /// A horizontally-swipeable [PageView] sits behind a floating liquid-glass
 /// dock whose selection "pill" tracks the drag offset in real time.
+/// Pending tab switch asked for by a nested screen. Same ValueNotifier pattern
+/// the dock already uses — not a new state-management layer.
+final ValueNotifier<int?> _tabRequest = ValueNotifier<int?>(null);
+
 class MainShell extends StatefulWidget {
   // Authenticated users land on Discover (index 1), not Home.
   const MainShell({super.key, this.initialIndex = 1});
   final int initialIndex;
+
+  static const int homeTab = 0;
+
+  /// Ask the shell to show [index]. Used by flows that pop back to the shell
+  /// and need a specific tab (e.g. finishing a workout returns to Home).
+  static void requestTab(int index) => _tabRequest.value = index;
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -57,6 +67,19 @@ class _MainShellState extends State<MainShell> {
     super.initState();
     _settled = widget.initialIndex;
     _controller.addListener(_onScroll);
+    _tabRequest.addListener(_onTabRequest);
+  }
+
+  /// Honour a tab switch asked for while a nested screen was open. Runs after
+  /// the current frame so it can't collide with the pop that triggered it.
+  void _onTabRequest() {
+    final i = _tabRequest.value;
+    if (i == null) return;
+    _tabRequest.value = null; // consume (re-enters once with null, then returns)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_controller.hasClients) return;
+      _go(i);
+    });
   }
 
   void _onScroll() {
@@ -77,6 +100,7 @@ class _MainShellState extends State<MainShell> {
 
   @override
   void dispose() {
+    _tabRequest.removeListener(_onTabRequest);
     _controller
       ..removeListener(_onScroll)
       ..dispose();

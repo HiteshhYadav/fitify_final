@@ -14,4 +14,16 @@ class ChatMessage {
   });
 
   bool get isUser => role == ChatRole.user;
+
+  Map<String, dynamic> toJson() => {
+        'role': role.name,
+        'text': text,
+        'time': time.toIso8601String(),
+      };
+
+  factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
+        role: j['role'] == 'user' ? ChatRole.user : ChatRole.assistant,
+        text: (j['text'] as String?) ?? '',
+        time: DateTime.tryParse((j['time'] as String?) ?? '') ?? DateTime.now(),
+      );
 }

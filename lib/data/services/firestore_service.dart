@@ -88,6 +88,27 @@ class FirestoreService {
     await col.add({...session, 'createdAt': FieldValue.serverTimestamp()});
   }
 
+  /// Writes plan progress AND the finished session's history in ONE batch, so
+  /// we can never end up with a workout marked complete but no history entry
+  /// (or vice-versa). [workoutId] keys the history doc, making the write
+  /// idempotent if a completion is retried.
+  Future<void> saveWorkoutCompletion({
+    required Map<String, dynamic> progress,
+    required String workoutId,
+    required Map<String, dynamic> session,
+  }) async {
+    final doc = _userDoc;
+    if (doc == null) return;
+    final batch = _db.batch();
+    batch.set(doc, {'planProgress': progress}, SetOptions(merge: true));
+    batch.set(
+      doc.collection('workoutHistory').doc(workoutId),
+      {...session, 'createdAt': FieldValue.serverTimestamp()},
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+  }
+
   Future<List<Map<String, dynamic>>> loadWorkoutHistory({int limit = 50}) async {
     try {
       final snap = await _userDoc
@@ -118,6 +139,31 @@ class FirestoreService {
         await snaps.docs[i].reference.delete();
       }
     } catch (_) {}
+  }
+
+  // ── Analysis history ──────────────────────────────────────────────────────
+
+  /// Stores one form-analysis report (metrics + overlay-video reference) under
+  /// `users/{uid}/analysisHistory/{reportId}`. Keyed by report id so a retry
+  /// overwrites rather than duplicating.
+  Future<void> saveAnalysisReport(String reportId, Map<String, dynamic> report) async {
+    await _userDoc?.collection('analysisHistory').doc(reportId).set({
+      ...report,
+      'createdAtServer': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<List<Map<String, dynamic>>> loadAnalysisReports({int limit = 50}) async {
+    try {
+      final snap = await _userDoc
+          ?.collection('analysisHistory')
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .get();
+      return snap?.docs.map((d) => d.data()).toList() ?? [];
+    } catch (_) {
+      return [];
+    }
   }
 
   Future<List<Map<String, dynamic>>> loadChatThreads() async {

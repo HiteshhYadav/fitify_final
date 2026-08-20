@@ -359,11 +359,7 @@ class _ReportMini extends StatelessWidget {
   }
 }
 
-Color _scoreColor(int s) {
-  if (s >= 85) return AppColors.success;
-  if (s >= 70) return AppColors.warning;
-  return AppColors.danger;
-}
+Color _scoreColor(int s) => s >= 60 ? AppColors.success : AppColors.warning;
 
 class _CatChip extends StatelessWidget {
   const _CatChip(
