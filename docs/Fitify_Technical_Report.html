@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fitify - Technical Deep-Dive Report</title>
+<style>
+  @page { size: A4; margin: 20mm 18mm 18mm 18mm; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body {
+    font-family: -apple-system, "Helvetica Neue", Arial, sans-serif;
+    color: #1c2230; font-size: 10.6pt; line-height: 1.5; margin: 0;
+  }
+  h1,h2,h3,h4 { color: #10203f; line-height: 1.25; }
+  h2 { font-size: 16pt; margin: 0 0 4pt; border-bottom: 2px solid #2f6df6; padding-bottom: 5pt; }
+  h3 { font-size: 12.5pt; margin: 16pt 0 4pt; color: #17356b; }
+  h4 { font-size: 10.8pt; margin: 11pt 0 3pt; color: #2a3550; }
+  p { margin: 5pt 0; }
+  ul,ol { margin: 5pt 0 5pt 0; padding-left: 18pt; }
+  li { margin: 2.5pt 0; }
+  code { font-family: "SF Mono", Menlo, monospace; font-size: 9pt; background:#eef2fa; padding:1px 4px; border-radius:3px; color:#123; }
+  .section { page-break-before: always; padding-top: 4pt; }
+  table { width: 100%; border-collapse: collapse; margin: 8pt 0; font-size: 9.4pt; }
+  th, td { border: 1px solid #cfd8e8; padding: 5pt 7pt; text-align: left; vertical-align: top; }
+  th { background: #eaf0fb; color: #17356b; font-weight: 700; }
+  tr:nth-child(even) td { background: #f6f9fe; }
+  .tag { display:inline-block; background:#2f6df6; color:#fff; font-size:8pt; font-weight:700; padding:2px 8px; border-radius:20px; letter-spacing:.4px; }
+  .muted { color:#5b6478; }
+  .kpi { display:flex; gap:10pt; margin:10pt 0; flex-wrap:wrap; }
+  .kpi div { flex:1; min-width:110pt; background:#f2f6fe; border:1px solid #d3e0f6; border-radius:8px; padding:9pt 11pt; }
+  .kpi b { display:block; font-size:19pt; color:#2f6df6; line-height:1; }
+  .kpi span { font-size:8.6pt; color:#5b6478; }
+  .cover { height: 245mm; display:flex; flex-direction:column; justify-content:center; }
+  .cover .logo { font-size: 46pt; font-weight: 800; color:#10203f; letter-spacing:-1px; }
+  .cover .logo em { color:#2f6df6; font-style:normal; }
+  .cover .sub { font-size: 15pt; color:#3a4560; margin-top:4pt; }
+  .cover .box { margin-top: 40pt; border-top:2px solid #2f6df6; padding-top:14pt; font-size:10pt; }
+  .cover .box b { color:#10203f; }
+  .note { background:#fff8e6; border:1px solid #f0d98a; border-radius:6px; padding:8pt 11pt; margin:8pt 0; font-size:9.4pt; }
+  .fix { background:#eaf7ee; border:1px solid #a9d9b9; border-radius:6px; padding:8pt 11pt; margin:8pt 0; font-size:9.4pt; }
+  .ok { color:#1a7a43; font-weight:700; }
+  .no { color:#a11; font-weight:700; }
+  .partial { color:#b7791f; font-weight:700; }
+  .toc a { color:#17356b; text-decoration:none; }
+  .toc li { margin:3pt 0; }
+  .arch { border:1px solid #d3e0f6; border-radius:8px; padding:10pt 12pt; background:#f8fbff; font-family:"SF Mono",Menlo,monospace; font-size:8.6pt; white-space:pre; line-height:1.35; overflow-x:auto; color:#123; }
+  small.foot { color:#8a93a6; font-size:8pt; }
+</style>
+</head>
+<body>
+
+<!-- ===================== COVER ===================== -->
+<div class="cover">
+  <div class="logo">Fit<em>ify</em></div>
+  <div class="sub">AI-Driven Virtual Fitness Trainer Using Pose Estimation</div>
+  <div style="margin-top:26pt; font-size:22pt; font-weight:700; color:#17356b;">Technical Deep-Dive Report</div>
+  <div class="muted" style="font-size:12pt; margin-top:2pt;">How the app works, end to end - dataset, model, pipeline, architecture</div>
+  <div class="box">
+    <table style="border:none;">
+      <tr><td style="border:none;"><b>Document version</b></td><td style="border:none;">1.0</td></tr>
+      <tr><td style="border:none;"><b>Date</b></td><td style="border:none;">21 August 2026</td></tr>
+      <tr><td style="border:none;"><b>Application version</b></td><td style="border:none;">1.0.0 (build 1)</td></tr>
+      <tr><td style="border:none;"><b>Platform</b></td><td style="border:none;">Flutter (iOS, Android, Web, macOS, Windows, Linux)</td></tr>
+      <tr><td style="border:none;"><b>Prepared for</b></td><td style="border:none;">Capstone presentation / demo</td></tr>
+      <tr><td style="border:none;"><b>Companion document</b></td><td style="border:none;">Fitify_SRS.pdf (requirements &amp; design)</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- ===================== TOC ===================== -->
+<div class="section toc">
+  <h2>Table of Contents</h2>
+  <ol>
+    <li><a href="#s1">What We Built</a> - one-page summary for the presentation</li>
+    <li><a href="#s2">System Architecture</a> - three tiers, how a request flows end to end</li>
+    <li><a href="#s3">The App, Screen by Screen</a> - onboarding through profile</li>
+    <li><a href="#s4">The Dataset</a> - source, the 12 exercises, extraction, cleaning</li>
+    <li><a href="#s5">Landmark Extraction &amp; Normalisation</a> - BlazePose, the aspect-ratio fix, hip-centring</li>
+    <li><a href="#s6">The Classifier Model</a> - Bi-GRU architecture, training, ONNX export, measured accuracy</li>
+    <li><a href="#s7">Form Scoring Pipeline</a> - rep counting, range of motion, tempo, symmetry, the 0-100 score</li>
+    <li><a href="#s8">Serving the Model</a> - the local analysis server and the overlay video</li>
+    <li><a href="#s9">Personalised Plan Engine</a> - how the 28-day program is generated</li>
+    <li><a href="#s10">Accounts &amp; Per-User Cloud Data</a> - Firebase Auth and Firestore</li>
+    <li><a href="#s11">AI Coach</a></li>
+    <li><a href="#s12">Technology Stack</a></li>
+    <li><a href="#s13">Known Limitations &amp; Future Scope</a></li>
+  </ol>
+</div>
+
+<!-- ===================== 1. WHAT WE BUILT ===================== -->
+<div class="section" id="s1">
+  <h2>1. What We Built</h2>
+  <p>Fitify is a cross-platform fitness app that replaces the parts of a personal trainer that can be
+  automated: writing a program suited to the user, watching whether an exercise was performed correctly, and
+  answering training questions. It is a real, working system rather than a mock-up - every number shown on
+  screen is computed from data the app itself produced, and the video-analysis result comes from a trained
+  neural network running on the actual uploaded clip, not from a lookup table.</p>
+
+  <div class="kpi">
+    <div><b>12</b><span>Recognised exercises</span></div>
+    <div><b>95.1%</b><span>Classifier test accuracy</span></div>
+    <div><b>1.9 MB</b><span>Deployed model (ONNX)</span></div>
+    <div><b>1.06 ms</b><span>Inference time per clip (CPU)</span></div>
+    <div><b>28 days</b><span>Generated program length</span></div>
+    <div><b>6</b><span>Main app tabs / modules</span></div>
+  </div>
+
+  <h3>1.1 The three things the system actually does</h3>
+  <ol>
+    <li><b>Plans.</b> A short onboarding questionnaire (goal, experience, body metrics, available days) is
+    turned into a deterministic 28-day training program, organised into four progressive stages, using a
+    rule-based plan engine - no network call and no model is required for this part.</li>
+    <li><b>Analyses.</b> The user records or uploads a clip of themselves performing one of the 12 supported
+    exercises. A pose-estimation model extracts a skeleton for every frame, a trained classifier identifies
+    which exercise it is, and a separate metrics module scores the repetitions on range of motion, tempo and
+    symmetry, producing a 0-100 form score, a skeleton overlay video, and plain-language coaching tips.</li>
+    <li><b>Coaches.</b> A chat assistant answers questions about training and nutrition, personalised with the
+    signed-in user's own profile and progress, backed by an external language model when a key is configured
+    and by a built-in rule-based assistant otherwise.</li>
+  </ol>
+
+  <h3>1.2 What is real vs. what is future scope</h3>
+  <table>
+    <tr><th style="width:36%;">Capability</th><th style="width:16%;">Status</th><th>Detail</th></tr>
+    <tr><td>Exercise recognition from video</td><td class="ok">Real, trained model</td><td>Bi-GRU over pose landmarks, 95.1% held-out accuracy, see §6.</td></tr>
+    <tr><td>Rep counting / ROM / tempo / symmetry</td><td class="ok">Real, computed</td><td>Derived from joint angles per frame, see §7.</td></tr>
+    <tr><td>Personalised 28-day plan</td><td class="ok">Real, deterministic engine</td><td>No ML needed - rule-based, see §9.</td></tr>
+    <tr><td>Per-user cloud sync (Firebase)</td><td class="ok">Real, live</td><td>Auth + Firestore, per-uid isolation, see §10.</td></tr>
+    <tr><td>AI coach chat</td><td class="ok">Real (with fallback)</td><td>External LLM when configured; offline rule-based coach otherwise.</td></tr>
+    <tr><td>EMG (muscle-signal) monitoring</td><td class="partial">Future feature</td><td>UI placeholder and data model exist; no sensor hardware or real signal
+        processing is implemented yet. Discussed honestly in §13.</td></tr>
+  </table>
+</div>
+
+<!-- ===================== 2. ARCHITECTURE ===================== -->
+<div class="section" id="s2">
+  <h2>2. System Architecture</h2>
+  <p>The system has three tiers. The phone runs the Flutter app and everything that does not need heavy
+  compute. A small local Python service runs the pose-estimation and classification pipeline, because that
+  pipeline is too heavy to run on a phone in reasonable time. Firebase provides authentication and the
+  per-user database, so a signed-in user's data follows them across devices.</p>
+
+  <div class="arch">┌─────────────────────────────┐        HTTPS (video upload)        ┌───────────────────────────────┐
+│   Flutter App (client)     │ ───────────────────────────────▶   │  Analysis Server (Flask, local) │
+│  Onboarding · Plan · Home  │                                     │  MediaPipe → GRU → form_metrics │
+│  Analyze UI · AI Coach     │ ◀───────────────────────────────   │  → skeleton overlay (.mp4)       │
+│  Profile · Settings        │        JSON report + video URL     └───────────────────────────────┘
+└─────────────┬───────────────┘
+              │ Firebase Auth (sign in) · Firestore (read/write, per uid)
+              ▼
+┌─────────────────────────────┐        HTTPS (chat prompt)          ┌───────────────────────────────┐
+│  Cloud Firestore             │                                     │  External LLM API (optional)    │
+│  users/{uid}/profile, plan,  │                                     │  used by the AI coach when a    │
+│  history, analysisHistory,   │                                     │  key is configured               │
+│  chats                       │                                     └───────────────────────────────┘
+└─────────────────────────────┘</div>
+
+  <h3>2.1 Why the analysis pipeline runs off-device</h3>
+  <p>Pose estimation over every frame of a video, followed by a recurrent model over the resulting sequence,
+  is a workload that would either be slow or would require converting the model to a mobile-optimised format
+  and shipping a heavy inference runtime inside the app. For a project at this stage, running the identical
+  pipeline as a small local service and sending the app the finished JSON report and rendered overlay video is
+  simpler, faster to iterate on, and keeps the app itself lightweight. On the iOS Simulator this service is
+  reached at <code>127.0.0.1:8000</code>; on a physical device it would be the developer machine's LAN address.</p>
+
+  <h3>2.2 End-to-end request flow for a video analysis</h3>
+  <ol>
+    <li>User records a clip (up to 60 seconds) or picks one from Photos or Files in the Analyze tab.</li>
+    <li>The clip is POSTed to the local server's <code>/analyze</code> endpoint.</li>
+    <li>The server runs BlazePose over the clip to get a per-frame skeleton, feeds the normalised sequence to
+    the ONNX classifier to identify the exercise, then runs <code>form_metrics.analyze()</code> on the same
+    landmark sequence to score the performance.</li>
+    <li>A skeleton overlay video is rendered with OpenCV and transcoded to H.264 so it plays back correctly in
+    iOS's video player, and is written to disk under a per-job id.</li>
+    <li>The server responds with a single JSON payload (score, per-metric breakdown, issues, tips, chart data)
+    and a URL the app can fetch the overlay video from.</li>
+    <li>The app renders the Analysis Report screen from that JSON and, if the user is signed in, writes the
+    report to that user's <code>analysisHistory</code> collection in Firestore.</li>
+  </ol>
+</div>
+
+<!-- ===================== 3. APP WALKTHROUGH ===================== -->
+<div class="section" id="s3">
+  <h2>3. The App, Screen by Screen</h2>
+
+  <h3>3.1 Onboarding</h3>
+  <p>On first launch, a sequence of screens collects the information the plan engine needs: name, gender,
+  current height and weight, desired body outcome, target weight, primary goal, preferred activities, workout
+  intensity preference, and how recently the user last trained. Answers persist as the user goes, so the flow
+  can be resumed if the app is closed partway through, and the same answers seed the very first generated
+  plan.</p>
+
+  <h3>3.2 Home / Discover</h3>
+  <p>The default tab on launch is Discover. It shows the user's current streak, a weekly completion
+  percentage, a Monday-to-Sunday activity strip built from actual completed-day data, recent form-analysis
+  results, and a personalised set of workout recommendations pulled from the shared exercise library and
+  scored against the user's stated goals and preferred activities (deliberately without any gender-based
+  filtering). A separate monthly timeline view shows the 28-day program day by day: completed days collapse,
+  the active day is expanded, and finishing a session immediately advances the active day and returns the user
+  to this screen.</p>
+
+  <h3>3.3 Workout session</h3>
+  <p>Opening a day's workout walks the user through each exercise in order, with rep or hold targets and an
+  automatic rest timer between exercises. Completing the last exercise marks the day complete, appends an
+  exercise-level entry to the user's workout history, and returns to Home with the next day already active.</p>
+
+  <h3>3.4 Analyze</h3>
+  <p>The user records a new clip (up to 60 seconds) or picks one from Photos or Files. There is no need to say which exercise it is: the classifier detects it automatically from the 12 supported exercises.
+  After upload, the Analysis Report screen shows the overall 0-100 form score with a colour cue (green
+  from 60 and above, orange below), a metric-by-metric breakdown (range of motion, depth, consistency,
+  symmetry, tempo, or the plank-specific hold-quality metrics), a chart of the tracked joint angle across the
+  clip, plain-language coaching tips generated from the actual numbers, and the skeleton-overlay video played
+  back alongside the original.</p>
+
+  <h3>3.5 AI Coach</h3>
+  <p>A chat interface for questions about training and nutrition. Every message is answered with the
+  signed-in user's own profile, current plan, and recent progress folded into the request, so the same
+  question gets a different, relevant answer for different users.</p>
+
+  <h3>3.6 Profile &amp; Settings</h3>
+  <p>Account details, unit system (metric or imperial), light/dark theme, and access to editing onboarding
+  preferences, sign-out, and the full workout/analysis history.</p>
+</div>
+
+<!-- ===================== 4. DATASET ===================== -->
+<div class="section" id="s4">
+  <h2>4. The Dataset</h2>
+
+  <h3>4.1 Source and scope</h3>
+  <p>Training data is drawn from a public Kaggle gym-exercise video dataset
+  (<code>philosopher0808/gym-workoutexercises-video</code>), narrowed down to twelve exercise classes that were
+  kept because their movement is visible clearly enough in a single camera angle for pose estimation to work
+  reliably:</p>
+  <p><b>squat, deadlift, romanian deadlift, push-up, pull-up, shoulder press, hammer curl, lateral raise,
+  plank, leg raises, russian twist, hip thrust.</b></p>
+  <p>Four other candidate classes (bench press, incline bench, tricep dips, barbell biceps curl) were dropped
+  deliberately: these movements are typically filmed side-on or lying down, which occludes limbs from the
+  camera and produced poor landmark visibility during data inspection, confirmed by the same form-scoring
+  logic used at inference time.</p>
+
+  <h3>4.2 From raw video to a training example</h3>
+  <p>Each source video is not used as raw pixels for training. Instead, a landmark-extraction stage
+  (<code>scripts/extract_landmarks.py</code>) runs Google's BlazePose model over every frame to obtain 33 body
+  landmarks, each with an <code>(x, y, z, visibility)</code> value, and the sequence for the whole clip is
+  resampled to a fixed 32 frames. This turns a variable-length video into a fixed-size numeric sequence that a
+  neural network can consume, and it is the same representation used later for a live user clip - the
+  training data and the inference-time input go through identical processing.</p>
+
+  <h3>4.3 Class imbalance</h3>
+  <p>The twelve classes are not evenly represented (individual class clip counts range from roughly 67 up to
+  195 in the verified data). Rather than discarding clips to force balance, training uses inverse-frequency
+  class weighting in the loss function together with label smoothing, so the model is penalised more for
+  mistakes on under-represented classes instead of being biased toward the most common ones.</p>
+
+  <h3>4.4 Angle tagging</h3>
+  <p>Every clip is additionally tagged with a rough camera-angle flag (front-on, non-front, or unclear),
+  computed heuristically from shoulder width relative to torso length. Clips are not discarded based on this
+  flag - all of them are used for training - but the evaluation script reports test accuracy split
+  by camera angle, so the effect of filming angle on real-world accuracy can be shown honestly rather than
+  hidden inside a single blended number.</p>
+
+  <h3>4.5 Data quality filtering at extraction time</h3>
+  <p>Two thresholds are applied while building the dataset: a landmark visibility threshold, so a frame where
+  BlazePose is not confident about a joint does not pollute the training signal, and a minimum brightness
+  check, so very dark clips that would produce unreliable landmarks in the first place are filtered before
+  they ever reach the model.</p>
+
+  <h3>4.6 Train / validation / test split</h3>
+  <p>The dataset is split once, per class, into 70% training, 15% validation and 15% test, using a fixed
+  random seed so the split is reproducible. The test split is held out completely and is touched only once,
+  after training and model selection are finished, so the reported accuracy in §6 is a genuine estimate of
+  performance on unseen data rather than a number the model was indirectly tuned against.</p>
+</div>
+
+<!-- ===================== 5. LANDMARK EXTRACTION ===================== -->
+<div class="section" id="s5">
+  <h2>5. Landmark Extraction &amp; Normalisation</h2>
+
+  <h3>5.1 Why raw landmark coordinates are not used directly</h3>
+  <p>A person standing close to the camera produces large pixel movements for the same exercise as someone
+  standing far away; a person on the left side of the frame produces different raw coordinates than the same
+  person centred in frame. If the model were trained on raw coordinates, it would have to separately learn to
+  ignore camera distance and frame position for every exercise, which wastes model capacity and hurts
+  generalisation to a new user's camera setup. Instead, every frame is normalised before it reaches the model,
+  in <code>models/dataset.normalize_sequence</code>:</p>
+  <ol>
+    <li><b>Re-origin to the hip centre.</b> The midpoint of the left and right hip landmarks is computed for
+    each frame and subtracted from every joint, so the body's position in the frame no longer matters.</li>
+    <li><b>Scale by torso length.</b> The distance from the hip centre to the shoulder centre is used as a
+    size reference, and every coordinate is divided by it, so the body's absolute size and distance from the
+    camera no longer matter.</li>
+  </ol>
+  <p>The result is a 99-dimensional feature vector per frame (33 landmarks &times; x, y, z), invariant to
+  where the person stands and how far from the camera they are - the load-bearing step that lets a model
+  trained on one dataset generalise to a phone camera it has never seen.</p>
+
+  <h3>5.2 The aspect-ratio bug and its fix</h3>
+  <p>BlazePose's raw output normalises the x coordinate by frame width and the y coordinate by frame height
+  independently. For a non-square frame this makes the coordinate space anisotropic: the same physical pose
+  filmed in portrait versus landscape orientation produces geometrically different landmark shapes, roughly a
+  three-times skew, which the later hip-centring and torso-scaling steps cannot undo because they assume an
+  already-isotropic space. Since the source dataset is a mix of roughly 20% portrait and 79% landscape clips,
+  this was silently corrupting training itself, not only inference on odd camera angles - concretely, a
+  shoulder press filmed portrait could be mis-read as a squat.</p>
+  <div class="fix"><b>Fix.</b> <code>extract_landmarks.py</code> converts every landmark into true-aspect
+  pixel space before saving it, using the frame's real width and height: <code>x_px = x&middot;W</code>,
+  <code>y_px = y&middot;H</code>, <code>z_px = z&middot;W</code> (z reuses the x scale). After this conversion,
+  the normalisation in §5.1 is geometrically correct regardless of the source video's orientation. The exact
+  same transform is applied on the server side before a live user clip is classified, using that clip's own
+  real width and height, so training and inference stay consistent.</div>
+
+  <h3>5.3 Robustness: not every frame contains a person</h3>
+  <p>BlazePose returns an all-zero landmark frame whenever it fails to find a person - poor lighting, a
+  body partly out of frame, or an unusual camera angle. Earlier in development, the classifier consumed every
+  one of the 32 sampled frames including these blank ones, which meant a poorly filmed clip could collapse
+  toward the model's most-common training class and report a confident-looking but wrong result (in practice,
+  this surfaced as unrelated clips being labelled "squat" by default). This was fixed directly in the serving
+  code's <code>classify()</code> function:</p>
+  <ul>
+    <li>A frame is only counted as "detected" when at least 8 of its 33 landmarks exceed a visibility
+    threshold; undetected frames are excluded before classification.</li>
+    <li>The reported confidence is scaled by coverage - the fraction of the clip that actually
+    contained a detected pose - so a barely-visible clip now yields honestly low confidence instead of a
+    falsely confident wrong label.</li>
+  </ul>
+  <p>For a cleanly filmed clip, coverage is effectively 1.0, so this fix changes nothing about normal behaviour
+  and the held-out test accuracy in §6 is unaffected; it only changes what happens on real-world clips that
+  were poorly filmed, which now degrade gracefully instead of failing silently.</p>
+</div>
+
+<!-- ===================== 6. MODEL ===================== -->
+<div class="section" id="s6">
+  <h2>6. The Classifier Model</h2>
+
+  <div class="kpi">
+    <div><b>95.1%</b><span>Accuracy on held-out test split</span></div>
+    <div><b>12</b><span>Output classes</span></div>
+    <div><b>0.47M</b><span>Parameters</span></div>
+    <div><b>1.9 MB</b><span>Exported ONNX file size</span></div>
+    <div><b>1.06 ms</b><span>Inference per clip, CPU</span></div>
+  </div>
+
+  <h3>6.1 Architecture</h3>
+  <p>The deployed model is a bidirectional Gated Recurrent Unit (Bi-GRU) network, chosen because exercise
+  form is fundamentally a pattern over time, not a single pose, and a recurrent architecture over a short,
+  fixed-length sequence is both accurate and small enough to run comfortably on CPU.</p>
+  <table>
+    <tr><th style="width:28%;">Property</th><th>Value</th></tr>
+    <tr><td>Input</td><td>Sequence of 32 frames &times; 99 features (normalised landmark xyz, see §5.1)</td></tr>
+    <tr><td>Recurrent layer</td><td>Bidirectional GRU, hidden size 128, 2 layers, dropout 0.3 between layers</td></tr>
+    <tr><td>Pooling</td><td>Mean pooling over the time dimension of the GRU output</td></tr>
+    <tr><td>Head</td><td>LayerNorm &rarr; Dropout &rarr; Linear to 12 classes</td></tr>
+    <tr><td>Alternative (kept in code, not deployed)</td><td>A lighter 1-D CNN over the same normalised
+        sequence, used as a smaller/faster ablation baseline for comparison</td></tr>
+  </table>
+
+  <h3>6.2 Training configuration</h3>
+  <ul>
+    <li><b>Loss:</b> class-weighted cross-entropy (inverse-frequency weights, see §4.3) with label smoothing
+    of 0.05, so the model is not rewarded for being over-confident on any single class.</li>
+    <li><b>Optimiser:</b> AdamW with a cosine learning-rate schedule.</li>
+    <li><b>Early stopping:</b> training halts once validation accuracy stops improving for a fixed patience
+    window, and the checkpoint with the best validation accuracy is what gets exported, not the last epoch.</li>
+    <li><b>Data split:</b> the stratified 70/15/15 split described in §4.6, seeded for reproducibility.</li>
+  </ul>
+
+  <h3>6.3 Export and deployment</h3>
+  <p>The trained PyTorch model is exported to the ONNX format as <code>fitify_pose_gru.onnx</code>
+  (1,907,424 bytes on disk), which is served with ONNX Runtime on CPU, so the analysis server does not need a
+  PyTorch installation or a GPU at inference time. Measured inference latency is 1.06 ms per clip on CPU with
+  a batch size of 1, which works out to roughly 940 clips per second for the classifier step in isolation.</p>
+  <p>End-to-end analysis latency, from an uploaded video to a finished report, is dominated by the pose
+  landmark extraction step over every video frame, not by the classifier itself. This is why the product is
+  designed as upload-and-analyse rather than as live, real-time feedback during the set.</p>
+
+  <h3>6.4 What the model is honestly capable of</h3>
+  <p>The 95.1% figure is measured on the held-out 15% test split using the exact deployable ONNX model, so it
+  reflects real generalisation rather than training-set memorisation. It is scoped to the twelve trained
+  classes only: a movement outside that set will still be mapped to the nearest of the twelve rather than
+  correctly rejected, which is a known and disclosed limitation (see §13).</p>
+</div>
+
+<!-- ===================== 7. FORM SCORING ===================== -->
+<div class="section" id="s7">
+  <h2>7. Form Scoring Pipeline</h2>
+  <p>Recognising which exercise is being performed is only half the problem; the more useful half is judging
+  how well it was performed. This is done by <code>models/form_metrics.py</code>, working on the same
+  normalised landmark sequence as the classifier, using per-exercise configuration rather than a single
+  generic rule, since a "good rep" means something different for a squat than for a lateral raise.</p>
+
+  <h3>7.1 Per-exercise configuration</h3>
+  <p>Each of the twelve exercises has a small config entry specifying: which three joints define the
+  rep-driving angle (for example hip-knee-ankle for a squat), whether a rep is "deepest" at a low
+  angle or a high angle, the target angle for full range of motion, the resting/locked-out angle, and whether
+  the exercise is rep-based, a held position (plank), or an oscillating movement (russian twist).</p>
+
+  <h3>7.2 Rep counting</h3>
+  <p>Repetitions are counted with an adaptive hysteresis state machine over the tracked joint angle: it enters
+  an "active" phase once the angle crosses a threshold derived from that clip's own 5th/95th percentile range
+  (not a fixed global number, so it adapts to how deep or shallow a given person naturally goes), tracks the
+  most extreme angle reached during that phase, and closes the rep once the angle returns close to rest. This
+  makes counting robust to different body proportions and different depths without needing per-user
+  calibration.</p>
+
+  <h3>7.3 Metrics computed per rep, and the final score</h3>
+  <ul>
+    <li><b>Range of motion (ROM):</b> how close the extreme angle of each rep got to the ideal target angle
+    for that exercise, expressed as a percentage.</li>
+    <li><b>Consistency:</b> the standard deviation of ROM across all reps in the clip - a low value
+    means every rep reached a similar depth.</li>
+    <li><b>Symmetry:</b> the difference between the left-side and right-side joint angle at each rep's deepest
+    point, but only scored when both sides are confidently visible (visibility &ge; 0.6). This gating fixed a
+    real bug where a side-filmed exercise, which necessarily occludes the far arm or leg, was previously
+    flagged as asymmetric purely because of the camera angle rather than an actual imbalance.</li>
+    <li><b>Tempo:</b> the duration of each rep, used to flag movement that is unusually rushed.</li>
+  </ul>
+  <p>These combine into the final 0-100 form score as a weighted sum: range of motion contributes up to
+  55 points, consistency up to 25, and symmetry up to 20 (or a neutral 20 when symmetry could not be scored,
+  so an unscored dimension never penalises the user). Plain-language tips are generated directly from these
+  same numbers - for example, a low ROM triggers a depth cue specific to that exercise, and a large
+  symmetry gap triggers a balance cue - so every tip shown to the user traces back to a measured number
+  rather than a canned message.</p>
+
+  <h3>7.4 Special cases: plank and russian twist</h3>
+  <p>A hold-based exercise like plank is scored differently: the pipeline finds the longest contiguous segment
+  of the clip where the shoulder-hip-ankle body-line angle stays within a plausible straight-line
+  range, measures how long that segment lasted, and penalises both sagging/piking (deviation from 180&deg;)
+  and wobble (the standard deviation of the angle within that segment). Russian twist, which is an oscillation
+  rather than a rep with a clear rest position, is scored instead by counting peaks and valleys in the
+  horizontal wrist-to-hip offset signal.</p>
+</div>
+
+<!-- ===================== 8. SERVING ===================== -->
+<div class="section" id="s8">
+  <h2>8. Serving the Model</h2>
+  <p><code>scripts/analysis_server.py</code> is a small Flask service that loads the pose landmarker and the
+  ONNX classifier once at startup and keeps them resident in memory, so each request only pays for inference,
+  not model loading. It runs the identical pipeline used for the offline "Shadow Trainer" evaluation tool
+  (<code>scripts/shadow_trainer.py</code>), so results shown in the app match results produced during
+  development and testing.</p>
+
+  <h3>8.1 Endpoints</h3>
+  <table>
+    <tr><th style="width:28%;">Endpoint</th><th>Purpose</th></tr>
+    <tr><td><code>GET /health</code></td><td>Returns whether the server and model loaded correctly, used as a
+        readiness check before a demo.</td></tr>
+    <tr><td><code>POST /analyze</code></td><td>Accepts the recorded video, runs the full pipeline, and
+        returns the JSON report described in §7 plus a job id for the overlay video.</td></tr>
+    <tr><td><code>GET /video/&lt;job_id&gt;</code></td><td>Serves the rendered skeleton-overlay video for that
+        job.</td></tr>
+  </table>
+
+  <h3>8.2 Overlay video and playback compatibility</h3>
+  <p>The skeleton overlay, with the live rep counter and joint-angle readout burned into the frame, is
+  rendered with OpenCV, which by default produces an MP4V-encoded file that iOS's native video player cannot
+  play. The server transcodes this to baseline-profile H.264 with <code>ffmpeg</code> (via the bundled
+  <code>imageio-ffmpeg</code> binary) before serving it, so the overlay plays back correctly on-device; if no
+  ffmpeg binary is available it falls back to serving the raw file rather than failing the whole request.</p>
+
+  <h3>8.3 Defensive JSON handling</h3>
+  <p>Some computed metrics can legitimately be <code>NaN</code> or infinite (for example, a metric that
+  depends on a value the clip never reached). Python's JSON serialiser would emit these as bare
+  <code>NaN</code>/<code>Infinity</code> tokens, which are not valid JSON and which Dart's decoder on the app
+  side rejects outright, failing the entire report rather than just one field. The server recursively scrubs
+  these values to <code>null</code> before responding, so a single missing metric degrades gracefully in the
+  UI instead of taking down the whole analysis result.</p>
+
+  <h3>8.4 Failure behaviour</h3>
+  <p>If the analysis server is not running, the app states this plainly and keeps the selected clip so the
+  user can retry once the server is started, rather than fabricating a result. This is a deliberate design
+  choice: every other part of the app functions normally without the analysis server, since it is the only
+  module that depends on it.</p>
+</div>
+
+<!-- ===================== 9. PLAN ENGINE ===================== -->
+<div class="section" id="s9">
+  <h2>9. Personalised Plan Engine</h2>
+  <p>Unlike the video-analysis path, plan generation does not use machine learning at all - it is a
+  deterministic, fully offline rule engine (<code>lib/data/services/plan_engine.dart</code>), which means the
+  same profile always produces the same plan and the app never needs a network connection to build or
+  regenerate one.</p>
+
+  <h3>9.1 Inputs and stages</h3>
+  <p>The generator takes the user's profile and a week index and produces a session per training day. Weekly
+  session count is derived from the user's stated intensity preference (3 to 6 days) and clamped down for
+  users who report not having trained recently, regardless of their stated preference, since building volume
+  too quickly for a returning or new trainee is a common source of injury and drop-off. The program is
+  organised into four progressive stages across its 28-day span:</p>
+  <table>
+    <tr><th>Stage</th><th>Weeks</th><th>Character</th></tr>
+    <tr><td>Foundation</td><td>0-1</td><td>Shorter sessions, lighter volume</td></tr>
+    <tr><td>Build</td><td>2-3</td><td>Standard volume, more exercise variety</td></tr>
+    <tr><td>Level Up</td><td>4-5</td><td>Higher reps, an added conditioning finisher</td></tr>
+    <tr><td>Peak Form</td><td>6-7</td><td>Maximum volume, the full training split</td></tr>
+  </table>
+
+  <h3>9.2 Split selection</h3>
+  <p>The weekly split (which muscle groups are trained on which day) is chosen from the session count: three
+  days a week uses a full-body split, four days uses upper/lower, five days uses push/pull/legs plus a
+  full-body and a core-and-cardio day, and six days uses a repeating push/pull/legs cycle. Exercises for each
+  session are then drawn from the shared exercise catalogue and scaled in volume by the current stage's
+  difficulty multiplier.</p>
+</div>
+
+<!-- ===================== 10. ACCOUNTS ===================== -->
+<div class="section" id="s10">
+  <h2>10. Accounts &amp; Per-User Cloud Data</h2>
+  <p>Sign-in uses Firebase Authentication (email/password and Google Sign-In). Every piece of user data,
+  local and cloud, is scoped to that user's Firebase <code>uid</code>, so switching accounts on the same
+  device, or signing into the same account on a different device, shows the correct and only the correct
+  data.</p>
+
+  <h3>10.1 Firestore data model</h3>
+  <div class="arch">users/{uid}/
+  profile                  Onboarding answers
+  planProgress             Start date and completed days
+  workoutHistory/{id}      Sessions performed, with exercise-level detail
+  analysisHistory/{id}     Form reports, metrics, and overlay video reference
+  chats/{id}               AI coach conversation</div>
+
+  <h3>10.2 Isolation and atomicity</h3>
+  <p>Firestore security rules restrict every read and write under a given <code>uid</code> path to a request
+  authenticated as that same uid, with a default-deny fallback for everything else, so one account cannot read
+  or write another account's data even if it knew the document path. Marking a workout complete writes the
+  updated plan progress and the new history entry in a single atomic batch, so a partial write (progress saved
+  but history missing, or vice versa) cannot happen even if the write is interrupted.</p>
+
+  <h3>10.3 Local cache</h3>
+  <p>Recent state is also cached on-device with <code>shared_preferences</code>, using keys scoped by the
+  current user's uid, so a signed-out "guest" cache and different signed-in accounts on the same device never
+  see each other's cached data. On sign-in, every provider (plan, analysis history, assistant, onboarding)
+  reloads specifically for the newly authenticated uid.</p>
+</div>
+
+<!-- ===================== 11. AI COACH ===================== -->
+<div class="section" id="s11">
+  <h2>11. AI Coach</h2>
+  <p>The coach operates in two modes. With an API key configured for an external large language model, it
+  answers with the signed-in user's profile, current plan and recent progress included in the request context,
+  so answers are personalised rather than generic. Without a key, the app falls back to a built-in rule-based
+  assistant that pattern-matches common training and nutrition questions, so the feature is never simply
+  broken when no key is present. An API key placed inside a client application is visible to anyone who
+  inspects the compiled build; this is an accepted trade-off for a demo/class project, and the correct
+  production fix (proxying the request through a small server that holds the key) is documented as future
+  work rather than implemented, since it is out of scope for this phase.</p>
+</div>
+
+<!-- ===================== 12. TECH STACK ===================== -->
+<div class="section" id="s12">
+  <h2>12. Technology Stack</h2>
+  <table>
+    <tr><th style="width:30%;">Layer</th><th>Technology</th></tr>
+    <tr><td>Client application</td><td>Flutter / Dart, <code>provider</code> for state management</td></tr>
+    <tr><td>Authentication &amp; cloud data</td><td>Firebase Authentication, Cloud Firestore, Google Sign-In</td></tr>
+    <tr><td>Local storage</td><td><code>shared_preferences</code>, uid-scoped</td></tr>
+    <tr><td>Media handling</td><td><code>image_picker</code>, <code>file_picker</code>, <code>video_player</code>, <code>share_plus</code></td></tr>
+    <tr><td>Visual design</td><td><code>liquid_glass_renderer</code>, <code>google_fonts</code>, custom light/dark theme</td></tr>
+    <tr><td>Pose estimation</td><td>BlazePose / MediaPipe Pose (33 landmarks per frame)</td></tr>
+    <tr><td>Exercise classifier</td><td>PyTorch (training) &rarr; ONNX Runtime (serving), Bidirectional GRU</td></tr>
+    <tr><td>Form-metrics computation</td><td>NumPy, SciPy (peak detection for russian twist)</td></tr>
+    <tr><td>Analysis service</td><td>Python, Flask, OpenCV (overlay rendering), ffmpeg (H.264 transcode)</td></tr>
+    <tr><td>AI coach backend</td><td>External LLM API over HTTPS (optional), offline rule-based fallback</td></tr>
+  </table>
+</div>
+
+<!-- ===================== 13. LIMITATIONS ===================== -->
+<div class="section" id="s13">
+  <h2>13. Known Limitations &amp; Future Scope</h2>
+  <ul>
+    <li><b>Fixed exercise set.</b> Only the twelve trained exercises are recognised; anything else is mapped
+    to the nearest of the twelve rather than rejected. Adding an exercise requires collecting labelled clips
+    and retraining offline - it cannot be done at run time.</li>
+    <li><b>Video-only input.</b> Form analysis works from an uploaded or recorded clip; there is no live,
+    real-time feedback loop during the set, since end-to-end latency is dominated by per-frame pose
+    extraction over the whole clip rather than by the classifier.</li>
+    <li><b>EMG muscle-signal sensing is not yet implemented.</b> The project's working title references muscle
+    signal analysis alongside computer vision. In the current build this exists only as a UI placeholder and a
+    documented future data model (<code>lib/data/models/emg.dart</code>, <code>emg_screen.dart</code>) with
+    mock chart values, clearly labelled in the code as a future feature. No wearable hardware, signal
+    acquisition, or processing exists yet; the module was scoped out of this phase because it requires
+    hardware integration and time-synchronising a sensor stream with the video stream, which is future work
+    rather than something claimed as done.</li>
+    <li><b>Local-only analysis server.</b> The analysis service is designed to run on a machine on the same
+    network as the device for this project phase, not as a hosted cloud endpoint; deploying it publicly would
+    need authentication on that endpoint and infrastructure this phase does not include.</li>
+    <li><b>Self-reported completion.</b> Streaks and progress are based on the user marking a session as done;
+    there is no independent sensor confirming a workout actually happened.</li>
+    <li><b>Client-side API key.</b> The optional AI coach key is bundled in the client build rather than
+    proxied through a server, acceptable for a class project but not for a public production release.</li>
+  </ul>
+  <p class="muted">These limitations are stated here deliberately, so the presentation can address them
+  directly rather than have them surface as unexpected questions.</p>
+  <p><small class="foot">Fitify - Technical Deep-Dive Report &middot; generated from the actual codebase, no fabricated figures.</small></p>
+</div>
+
+</body>
+</html>

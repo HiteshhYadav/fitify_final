@@ -1,5 +1,7 @@
 # Fitify ML — Pose-Landmark Exercise Classifier
 
+> The full, current ML documentation is in [docs/ML_PIPELINE.md](docs/ML_PIPELINE.md). This file is the original pipeline notes and agrees with it.
+
 Path B pipeline: BlazePose landmarks → normalized sequences → small temporal
 classifier (GRU / 1D-CNN). Tiny (~0.4–2 MB), portable (ONNX → TFLite/server),
 and the same landmark stream feeds your angle-based form-feedback module.
