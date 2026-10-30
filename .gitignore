@@ -62,6 +62,7 @@ archive/
 
 # Fitify secrets
 assets/.env
+hardware/fitify_emg/config.h
 
 # Visual Studio
 .vs/
