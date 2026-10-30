@@ -21,7 +21,7 @@ lib/
     exercise_catalog.dart         ~88 exercises tagged by muscle group and modality
     models/                       user_profile, onboarding_enums, training_plan, workout,
                                   analysis, chat_message, emg (placeholder)
-    repositories/                 workout (in-memory library), assistant (+ Groq), analysis (mock)
+    repositories/                 workout (in-memory library), assistant (+ Groq), analysis (mock, not wired in)
     services/                     plan_engine, firestore_service, local_storage_service,
                                   workout_recommender, coach_copy
   features/
@@ -70,14 +70,15 @@ Wired in `lib/main.dart`:
 | `UnitsController` | `ChangeNotifier` | storage | Metric/imperial, persisted |
 | `OnboardingProvider` | `ChangeNotifier` | storage | The `UserProfile` being built / edited |
 | `AnalysisProvider` | `ChangeNotifier` | Firestore | Analysis reports, upload flow |
+| `EmgProvider` | `ChangeNotifier` | Firestore | EMG session history; saves each finished session |
 | `PlanProvider` | proxy of Onboarding | storage | Plan, 28-day program, completion, streak, history |
 | `AssistantProvider` | proxy of Onboarding + Plan | Firestore | Chat messages, personalization context |
 
 Rules for per-user providers:
 
 - They expose `loadForCurrentUser()` and `reset()`.
-- `AuthGate` calls `loadForCurrentUser()` on Onboarding, Plan, Analysis,
-  Assistant (in that order) after sign-in, and `reset()` on all four after
+- `AuthGate` calls `loadForCurrentUser()` on Onboarding, Plan, Analysis, Emg,
+  Assistant (in that order) after sign-in, and `reset()` on all five after
   sign-out.
 - A new per-user provider must be added to both lists in `AuthGate`.
 
@@ -146,7 +147,10 @@ cloud. Users can change answers later in **Settings > Edit Preferences**.
 | `edit_preferences_screen.dart` | Edit name, gender, goals, activities and other onboarding answers |
 | `settings_screen.dart` | Edit Preferences, Subscription, Units, Notifications, Dark Mode, Help & FAQ, Privacy Policy, About, Sign Out |
 | `info_screens.dart` | Help & FAQ, Privacy Policy, Subscription content pages |
-| `emg_screen.dart` | **Placeholder** for future EMG muscle monitoring, with mock values clearly marked as such |
+| `emg_screen.dart` | Muscle Monitoring home: sensor status with a live signal line (`/emg/status`, `/emg/latest`), Start Session; first run shows How it works + the 8 exercises, later a progress card + session history |
+| `emg_setup_screen.dart` | Pick one of the 8 supported exercises (shows sensor and reference placement) and 30 / 60 / 90 s |
+| `emg_session_screen.dart` | Runs a session: calibration intro (Begin), relax 5 s and squeeze 5 s with exercise-specific cues and a live signal meter, 3-2-1, recording with effort ring, live trace and rep counter; retry screens for weak squeeze / sensor lost |
+| `emg_report_screen.dart` | Session report: summary card (peak, average, reps or time held, fatigue, coloured by zone); up to 3 rule-based Highlights (`emg_insights.dart`, no LLM); effort timeline with reps shaded; per-rep bars coloured by zone; fatigue gauge + early vs late effort; effort zones |
 
 ## Charts (`features/app/widgets/charts.dart`)
 
@@ -174,7 +178,7 @@ All charts are hand-drawn with `CustomPainter`; there is no chart package.
 | `Workout`, `Exercise` | Library workouts and exercises (muscle group, modality, reps or duration) |
 | `AnalysisReport`, `MetricScore`, `DetectedIssue` | Parsed server result; `toJson`/`fromJson` for Firestore, including the overlay video reference |
 | `ChatMessage` | `toJson`/`fromJson` for the saved conversation |
-| `emg.dart` | Placeholder contract for future EMG data (`MuscleGroup`, `MuscleReading`) |
+| `emg.dart` | `EmgExercise` (the 8 supported exercises, muscle, placement), `EmgLiveState` (session poll), `EmgSessionReport` (server report + Firestore JSON) |
 
 ## Persistence from the app's point of view
 

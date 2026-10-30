@@ -70,7 +70,7 @@ and `AuthGate` reloading every provider on each auth change.
 
 ### Groq for the coach, with an offline fallback
 
-**Decision:** Groq's free OpenAI-compatible API (`llama-3.3-70b-versatile`)
+**Decision:** Groq's free OpenAI-compatible API (now `openai/gpt-oss-120b`; the original `llama-3.3-70b-versatile` was retired)
 when a key exists; `MockAssistantRepository` otherwise.
 
 **Why:** Free and fast for a class project, and the feature never breaks

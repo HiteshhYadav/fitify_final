@@ -4,24 +4,17 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../../data/models/analysis.dart';
-import '../../../data/repositories/analysis_repository.dart';
+import '../../../data/services/analysis_server_config.dart';
 import '../../../data/services/firestore_service.dart';
-
-/// Base URL of the local analysis server (scripts/analysis_server.py).
-/// On the iOS simulator, 127.0.0.1 maps to the host Mac running the server.
-const String kAnalysisServer = 'http://127.0.0.1:8000';
 
 /// Holds analysis reports + the upload→processing→report flow. UI awaits
 /// [submit]; the clip is uploaded to the local ML server which auto-classifies
 /// the exercise, counts reps, grades form and renders a skeleton overlay video.
-/// If the server is unreachable, it falls back to an offline mock so the app
-/// always runs.
+/// If the server is unreachable, [submit] returns null and the UI shows
+/// "Analysis unavailable". There is no mock fallback.
 class AnalysisProvider extends ChangeNotifier {
-  AnalysisProvider(this._repo, {FirestoreService? firestore})
-      : _firestore = firestore;
+  AnalysisProvider({FirestoreService? firestore}) : _firestore = firestore;
 
-  // ignore: unused_field — kept so the offline repo can be rewired for demos.
-  final AnalysisRepository _repo;
   final FirestoreService? _firestore;
   final List<AnalysisReport> _reports = [];
 

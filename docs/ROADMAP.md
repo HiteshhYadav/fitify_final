@@ -30,14 +30,21 @@ Stated plainly so nobody is surprised, in a demo or in code review.
 
 ### EMG
 
-Not implemented. Hardware chosen; see [EMG_HARDWARE.md](EMG_HARDWARE.md).
+Working end to end with one sensor (ESP32 over Wi-Fi to the server, timed
+sessions with calibration and a report in the app) for 8 exercises:
+hammer curl, pull-up, push-up, shoulder press, lateral raise, squat, RDL and
+plank. Not yet: deadlift, hip thrust, leg raises and Russian twist; a second
+sensor for left/right balance; recording video and EMG together. See
+[EMG_HARDWARE.md](EMG_HARDWARE.md) and
+[`hardware/BUILD_GUIDE.md`](../hardware/BUILD_GUIDE.md).
 
 ## Next steps
 
 ### Near term
 
-1. **EMG phase 1-4:** bench signal, verified sample rate, firmware envelope,
-   Wi-Fi streaming to the server.
+1. **EMG phase 1-4:** build the sensor and run the checkpoints in
+   `hardware/BUILD_GUIDE.md` (bench signal, verified sample rate, envelope,
+   Wi-Fi streaming). The code is written; it needs real-hardware testing.
 2. **Android analysis support:** platform-aware `kAnalysisServer`, cleartext
    allowance (or HTTPS), and the INTERNET permission for release builds.
 3. **Re-enable the widget test** with Firebase test mocks.
@@ -62,12 +69,7 @@ Not implemented. Hardware chosen; see [EMG_HARDWARE.md](EMG_HARDWARE.md).
 
 ## Cleanup candidates (small, safe)
 
-- `MockAnalysisRepository` is still created in `main.dart` and injected into
-  `AnalysisProvider`, but nothing uses it since the mock fallback was removed.
-- The class doc comment on `AnalysisProvider` still mentions an offline mock
-  fallback; the method docs (correctly) say it returns `null` instead.
-- The header comment in `plan_engine.dart` describes stages over weeks 0-7,
-  while the app's program covers 28 days (engine weeks 0-3). See
-  [PLAN_ENGINE.md](PLAN_ENGINE.md).
+- `lib/data/repositories/analysis_repository.dart` (`MockAnalysisRepository`)
+  is no longer created anywhere. The file can be deleted once the team agrees.
 - The analysis server still returns `issues` and `recommendations`, which the
   report screen no longer shows. Either display them elsewhere or drop them.

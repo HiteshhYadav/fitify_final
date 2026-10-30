@@ -80,7 +80,7 @@ Academic deliverables (SRS, design diagrams, technical report) are in
 - **ML:** MediaPipe (BlazePose), PyTorch (training), ONNX / ONNX Runtime
   (serving), NumPy, SciPy, OpenCV
 - **Analysis service:** Python 3.12, Flask, imageio-ffmpeg
-- **AI coach:** Groq API (`llama-3.3-70b-versatile`), optional
+- **AI coach:** Groq API (now `openai/gpt-oss-120b`; the original `llama-3.3-70b-versatile` was retired), optional
 
 ## Project status
 

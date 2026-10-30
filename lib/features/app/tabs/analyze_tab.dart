@@ -169,7 +169,7 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
           _ExerciseStrip(onTap: (_) => _showUploadOptions()),
           const SizedBox(height: 26),
 
-          // EMG future module.
+          // EMG muscle monitoring (live sensor sessions).
           Text('Muscle Monitoring', style: AppTextStyles.heading),
           const SizedBox(height: 12),
           GestureDetector(
@@ -436,11 +436,11 @@ class _EmgTeaser extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.fromLTRB(20, 22, 18, 22),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
             colors: [Color(0xD96D28D9), Color(0xE64338CA)]),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(24),
         border:
             Border.all(color: Colors.white.withValues(alpha: 0.40), width: 1),
         boxShadow: [
@@ -453,41 +453,32 @@ class _EmgTeaser extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.sensors_rounded, color: Colors.white, size: 32),
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.18),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.sensors_rounded,
+                color: Colors.white, size: 28),
+          ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Text('EMG Muscle Monitoring',
-                        style: AppTextStyles.title
-                            .copyWith(color: Colors.white, fontSize: 16)),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.22),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text('SOON',
-                          style: AppTextStyles.caption.copyWith(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700)),
-                    ),
-                  ],
-                ),
+                Text('Start a muscle session',
+                    style: AppTextStyles.title
+                        .copyWith(color: Colors.white, fontSize: 18)),
                 const SizedBox(height: 4),
-                Text('Activation, fatigue & left-right balance',
+                Text('Live effort, reps and fatigue from your sensor',
                     style: AppTextStyles.caption
-                        .copyWith(color: Colors.white70)),
+                        .copyWith(color: Colors.white.withValues(alpha: 0.82))),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+          const Icon(Icons.chevron_right_rounded, color: Colors.white),
         ],
       ),
     );

@@ -119,6 +119,45 @@ Serves the overlay MP4 (`video/mp4`, range requests supported). Jobs are kept in
 an in-memory map; after a server restart it falls back to
 `results/server/<job_id>.mp4`, so overlays in older reports keep playing.
 
+#### EMG endpoints (`scripts/emg_receiver.py`)
+
+The ESP32 sensor (`hardware/fitify_emg/`, Wi-Fi mode) is a second client of
+this server. The routes live in a Flask blueprint that `analysis_server.py`
+registers; `python scripts/emg_receiver.py` also runs them alone (flask + numpy
+only, no MediaPipe). Data is kept in memory only (last 60 s, one device).
+
+| Endpoint | Meaning |
+|---|---|
+| `POST /emg/ingest` | Sent by the ESP32 about 10 times a second: `{device, fs, first_index, samples: [0-4095, ...], dropped, late}`. `first_index` is a running sample number, so lost packets are counted as `missing` rather than stitched together. An index that goes backwards (ESP32 rebooted) starts a fresh session. `400` on malformed or out-of-range data. |
+| `GET /emg/status` | `connected` (packet within 2 s), `device`, `fs`, `packets`, `samples_received`, `received_rate_hz`, `missing_samples`, `device_dropped`, `device_late` |
+| `GET /emg/latest?seconds=5` | Filtered signal (peak per bin) and 100 ms RMS envelope, 400 bins each, plus `rms`, `envelope_peak`, `clipping`, `dc_counts`, `missing`. Values are ADC counts (no MVC calibration yet). |
+
+Processing (`models/emg_signal.py`, numpy): remove DC and everything under
+20 Hz, notch 50 Hz and its harmonics, then moving RMS. Missing samples are
+shown as zero signal, never filled with made-up values.
+
+**Timed sessions** (what the app uses):
+
+| Endpoint | Meaning |
+|---|---|
+| `POST /emg/session` | `{exercise, kind: "rep"\|"hold", duration_s: 30\|60\|90}`. `409 sensor_offline` if no live stream. Returns `{id, relax_s, squeeze_s, ready_s, record_s}` |
+| `GET /emg/session/<id>` | `phase`: `relax` / `squeeze` (with `level`, the live raw signal level for the app's meter) / `ready` (all with `phase_left_s`, `phase_total_s`), `recording` (plus `elapsed_s`, `effort_now`, `trace` = last 8 s of effort at 20 Hz, `contractions`), `done` (plus `report`), or `failed` (`reason`: `weak_squeeze` / `sensor_lost`) |
+| `DELETE /emg/session/<id>` | Cancel |
+
+The timeline is counted in the ESP32's own samples, so phases line up exactly
+with the signal: relax 5 s (resting floor = median envelope, first 0.5 s
+skipped), squeeze 5 s (max = 90th percentile, first 1 s skipped; must clearly exceed rest or the session fails with
+`weak_squeeze`), 3 s get-ready, then the recording. Effort is
+`(envelope - rest) / (max - rest)`, with a 4% resting deadband so a relaxed
+muscle reads a flat 0. The report holds: `timeline` (effort % at 20 Hz),
+`peak`, `avg_working` (mean while above 10%), `contractions` (hysteresis
+20% on / 10% off, at least 0.25 s, each with `start_s`, `end_s`, `peak`),
+`time_under_tension`, `fatigue_pct` (drop in median frequency, 80-500 Hz,
+from the first to the last third of the working windows; null with too little
+signal), `mdf_times` / `mdf_hz`, and `zones` (seconds in rest under 10%, light
+10-30%, moderate 30-60%, hard 60%+). Each report and its raw signal are also
+written to `results/emg/<id>.json` and `<id>_raw.npz` (gitignored).
+
 ### Robustness details
 
 - **H.264 transcode.** OpenCV writes `mp4v`, which iOS AVPlayer will not play.
@@ -186,6 +225,13 @@ users/{uid}/analysisHistory/{reportId}
   romPerRep, tempoPerRep, angleSignal, signalUnit,
   overlayVideoPath, overlayIsNetwork, videoPath
 
+users/{uid}/emgSessions/{sessionId}
+  id, exercise (slug), createdAt (ISO), durationS, kind (rep | hold),
+  timelineHz, timeline (effort %), peak, avgWorking,
+  contractions: [ {start_s, end_s, peak} ], timeUnderTension, fatiguePct,
+  mdfTimes, mdfHz, zones: {rest, light, moderate, hard},
+  updatedAt (server timestamp)
+
 users/{uid}/chats/{threadId}         currently a single thread, "main"
   messages: [ ChatMessage.toJson() ],
   updatedAt (server timestamp)
@@ -250,8 +296,8 @@ A thin layer over `shared_preferences` that sits in front of Firestore.
 | Setting | Value |
 |---|---|
 | Endpoint | `https://api.groq.com/openai/v1/chat/completions` (OpenAI-compatible) |
-| Model | `llama-3.3-70b-versatile` |
-| Temperature / max tokens | 0.7 / 320 |
+| Model | `openai/gpt-oss-120b` (reasoning effort low; `llama-3.3-70b-versatile` was retired by Groq) |
+| Temperature / max tokens | 0.7 / 420 (coach chat), 0.5 / 360 (EMG summary) |
 | Timeout | 20 s |
 | Context sent | System prompt + personalization brief + last 10 messages + the new message |
 | Key | `GROQ_API_KEY` in `assets/.env` |

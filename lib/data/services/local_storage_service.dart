@@ -131,9 +131,4 @@ class LocalStorageService {
       return null;
     }
   }
-
-  Future<void> clear() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_scoped(_profileBase));
-  }
 }

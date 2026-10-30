@@ -7,11 +7,15 @@ import '../models/workout.dart';
 /// Deterministic, offline personalised plan engine.
 /// Inputs → profile + week index. Same inputs always yield the same plan.
 ///
-/// Adaptive progression model:
-///   Stage 1 (weeks 0–1): Foundation — shorter sessions, lighter volume.
-///   Stage 2 (weeks 2–3): Build — standard volume, introduce variety.
-///   Stage 3 (weeks 4–5): Level Up — higher reps, extra HIIT finisher.
-///   Stage 4 (weeks 6–7): Peak Form — max volume, full split complexity.
+/// Adaptive progression by week index:
+///   Weeks 0-1: beginner difficulty, 3-exercise main block.
+///   Weeks 2-3: intermediate difficulty, 4-exercise main block, dumbbell
+///              moves unlocked for home-fitness users.
+///   Week 4+:   advanced for Challenging / Push My Limits, main block keeps
+///              growing (+1 every two weeks, capped at 7).
+/// Detrained users (never / 6+ months) stay beginner throughout. Volume rises
+/// 8% per week. The app's 28-day program
+/// (PlanProvider) only uses weeks 0-3; later weeks stay supported here.
 class PlanEngine {
   const PlanEngine();
 
@@ -123,7 +127,7 @@ class PlanEngine {
     final regions = _regionsFor(focus);
 
     // Adaptive main-block size: grows with the week (stage).
-    // Stage 1 (wk 0–1): 3 exercises; Stage 4 (wk 6+): 7 exercises.
+    // Weeks 0-1: 3 exercises, +1 every two weeks, up to 7 from week 8.
     final stageBonus = (week ~/ 2).clamp(0, 4);
     final baseMain = 3 + stageBonus;
     final mainCount = wantsMuscle ? baseMain + 1 : baseMain;
@@ -262,7 +266,7 @@ class PlanEngine {
   int _affinity(Exercise e, Set<ExerciseModality> likes) =>
       likes.contains(e.modality) ? 1 : 0;
 
-  /// Scale reps/duration per goal and week (+10% per week, capped).
+  /// Scale reps/duration per goal and week (+8% per week, clamped).
   Exercise _tune(Exercise e, {required bool wantsMuscle, required int week}) {
     final progression = 1 + week * 0.08; // +8% per week (gentler than before)
     if (e.isTimed) {

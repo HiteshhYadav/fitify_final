@@ -153,7 +153,7 @@ sequenceDiagram
 2. `send(text)` calls the repository. `GroqAssistantRepository` sends the
    system prompt (with the brief) plus the last 10 messages to
    `https://api.groq.com/openai/v1/chat/completions`
-   (`llama-3.3-70b-versatile`, temperature 0.7, max 320 tokens, 20 s timeout).
+   (`openai/gpt-oss-120b`, low reasoning effort, temperature 0.7, max 420 tokens, 20 s timeout).
 3. With no key, or on error, `MockAssistantRepository` answers with
    keyword-aware canned replies.
 4. The conversation is saved to `users/{uid}/chats/main`.

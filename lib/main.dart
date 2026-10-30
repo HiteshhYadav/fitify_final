@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
-import 'data/repositories/analysis_repository.dart';
 import 'data/repositories/assistant_repository.dart';
 import 'data/repositories/groq_assistant_repository.dart';
 import 'data/repositories/workout_repository.dart';
@@ -15,6 +14,7 @@ import 'data/services/local_storage_service.dart';
 import 'features/app/main_shell.dart';
 import 'features/app/providers/analysis_provider.dart';
 import 'features/app/providers/assistant_provider.dart';
+import 'features/app/providers/emg_provider.dart';
 import 'features/app/providers/plan_provider.dart';
 import 'features/app/providers/theme_provider.dart';
 import 'features/app/providers/units_controller.dart';
@@ -66,8 +66,9 @@ class FitifyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => UnitsController(storage)),
         ChangeNotifierProvider(create: (_) => OnboardingProvider(storage)),
         ChangeNotifierProvider(
-            create: (_) =>
-                AnalysisProvider(MockAnalysisRepository(), firestore: firestore)),
+            create: (_) => AnalysisProvider(firestore: firestore)),
+        ChangeNotifierProvider(
+            create: (_) => EmgProvider(firestore: firestore)),
 
         // Plan is regenerated whenever the profile changes.
         ChangeNotifierProxyProvider<OnboardingProvider, PlanProvider>(

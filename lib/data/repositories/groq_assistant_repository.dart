@@ -5,13 +5,20 @@ import 'package:http/http.dart' as http;
 import '../models/chat_message.dart';
 import 'assistant_repository.dart';
 
+/// Groq chat model for the coach and the EMG report summary.
+/// (llama-3.3-70b-versatile was retired by Groq, which silently pushed
+/// every reply onto the offline fallback.) gpt-oss is a reasoning model:
+/// keep [kGroqReasoning] low so the thinking uses only a few tokens.
+const kGroqModel = 'openai/gpt-oss-120b';
+const kGroqReasoning = 'low';
+
 /// Real AI coach backed by Groq (free tier, OpenAI-compatible). Personalises
 /// every reply with the user's profile + current plan via the system prompt.
 ///
 /// Falls back to [MockAssistantRepository] on any network/parse error or a
 /// missing key, so the chat never hard-fails in a demo.
 class GroqAssistantRepository implements AssistantRepository {
-  GroqAssistantRepository(this.apiKey, {this.model = 'llama-3.3-70b-versatile'});
+  GroqAssistantRepository(this.apiKey, {this.model = kGroqModel});
 
   final String apiKey;
   final String model;
@@ -31,8 +38,11 @@ class GroqAssistantRepository implements AssistantRepository {
       'For form checks, point them to the Analyze tab.';
 
   @override
-  Future<String> reply(String prompt, List<ChatMessage> history,
-      {String context = ''}) async {
+  Future<String> reply(
+    String prompt,
+    List<ChatMessage> history, {
+    String context = '',
+  }) async {
     if (apiKey.trim().isEmpty) {
       return _fallback.reply(prompt, history, context: context);
     }
@@ -40,15 +50,18 @@ class GroqAssistantRepository implements AssistantRepository {
       final messages = <Map<String, String>>[
         {
           'role': 'system',
-          'content':
-              context.isEmpty ? _systemBase : '$_systemBase\n\n$context',
+          'content': context.isEmpty ? _systemBase : '$_systemBase\n\n$context',
         },
         // Last 10 turns for continuity without burning tokens.
-        ...(history.length > 10 ? history.sublist(history.length - 10) : history)
-            .map((m) => <String, String>{
-                  'role': m.isUser ? 'user' : 'assistant',
-                  'content': m.text,
-                }),
+        ...(history.length > 10
+                ? history.sublist(history.length - 10)
+                : history)
+            .map(
+              (m) => <String, String>{
+                'role': m.isUser ? 'user' : 'assistant',
+                'content': m.text,
+              },
+            ),
         {'role': 'user', 'content': prompt},
       ];
 
@@ -63,7 +76,8 @@ class GroqAssistantRepository implements AssistantRepository {
               'model': model,
               'messages': messages,
               'temperature': 0.7,
-              'max_tokens': 320,
+              'max_tokens': 420,
+              'reasoning_effort': kGroqReasoning,
             }),
           )
           .timeout(const Duration(seconds: 20));

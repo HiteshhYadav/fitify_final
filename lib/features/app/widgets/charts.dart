@@ -430,12 +430,14 @@ class SignalLineChart extends StatelessWidget {
     this.color,
     this.reference,
     this.height = 150,
+    this.minValue,
   });
 
   final List<double> values;
   final Color? color;
   final double? reference; // e.g. the target angle
   final double height;
+  final double? minValue; // keep this value in view (e.g. 0 for a live signal)
 
   @override
   Widget build(BuildContext context) {
@@ -459,7 +461,8 @@ class SignalLineChart extends StatelessWidget {
         duration: const Duration(milliseconds: 800),
         curve: Curves.easeOutCubic,
         builder: (context, t, _) => CustomPaint(
-          painter: _SignalPainter(clean, color ?? AppColors.accent, ref, t),
+          painter: _SignalPainter(
+              clean, color ?? AppColors.accent, ref, t, minValue),
         ),
       ),
     );
@@ -467,16 +470,18 @@ class SignalLineChart extends StatelessWidget {
 }
 
 class _SignalPainter extends CustomPainter {
-  _SignalPainter(this.values, this.color, this.reference, this.t);
+  _SignalPainter(this.values, this.color, this.reference, this.t, this.minValue);
   final List<double> values;
   final Color color;
   final double? reference;
   final double t;
+  final double? minValue;
 
   @override
   void paint(Canvas canvas, Size size) {
     var lo = values.reduce(math.min);
     var hi = values.reduce(math.max);
+    if (minValue != null) lo = math.min(lo, minValue!);
     if (reference != null) {
       lo = math.min(lo, reference!);
       hi = math.max(hi, reference!);
@@ -548,7 +553,12 @@ class _SignalPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SignalPainter old) => old.t != t;
+  bool shouldRepaint(covariant _SignalPainter old) =>
+      old.t != t ||
+      !identical(old.values, values) || // new data (the live EMG chart)
+      old.reference != reference ||
+      old.minValue != minValue ||
+      old.color != color;
 }
 
 /// One bar per rep (e.g. range-of-motion % or tempo). Shows the value on top

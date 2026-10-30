@@ -82,12 +82,6 @@ class FirestoreService {
 
   // ── Workout history ───────────────────────────────────────────────────────
 
-  Future<void> saveWorkoutHistory(Map<String, dynamic> session) async {
-    final col = _userDoc?.collection('workoutHistory');
-    if (col == null) return;
-    await col.add({...session, 'createdAt': FieldValue.serverTimestamp()});
-  }
-
   /// Writes plan progress AND the finished session's history in ONE batch, so
   /// we can never end up with a workout marked complete but no history entry
   /// (or vice-versa). [workoutId] keys the history doc, making the write
@@ -157,6 +151,30 @@ class FirestoreService {
     try {
       final snap = await _userDoc
           ?.collection('analysisHistory')
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .get();
+      return snap?.docs.map((d) => d.data()).toList() ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  // ── EMG muscle-monitoring sessions ────────────────────────────────────────
+
+  /// One finished EMG session report under `users/{uid}/emgSessions/{id}`.
+  /// Merge-write, so a retried save never drops fields.
+  Future<void> saveEmgSession(String id, Map<String, dynamic> session) async {
+    await _userDoc?.collection('emgSessions').doc(id).set({
+      ...session,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<List<Map<String, dynamic>>> loadEmgSessions({int limit = 50}) async {
+    try {
+      final snap = await _userDoc
+          ?.collection('emgSessions')
           .orderBy('createdAt', descending: true)
           .limit(limit)
           .get();

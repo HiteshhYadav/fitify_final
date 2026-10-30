@@ -10,6 +10,7 @@ import '../../core/widgets/glass.dart';
 import '../app/main_shell.dart';
 import '../app/providers/analysis_provider.dart';
 import '../app/providers/assistant_provider.dart';
+import '../app/providers/emg_provider.dart';
 import '../app/providers/plan_provider.dart';
 import '../onboarding/providers/onboarding_provider.dart';
 import '../onboarding/screens/welcome_screen.dart';
@@ -55,6 +56,7 @@ class _AuthGateState extends State<AuthGate> {
       context.read<OnboardingProvider>().reset();
       context.read<PlanProvider>().reset();
       context.read<AnalysisProvider>().reset();
+      context.read<EmgProvider>().reset();
       context.read<AssistantProvider>().reset();
       if (mounted) setState(() { _uid = null; _ready = true; _loading = false; });
       return;
@@ -73,6 +75,8 @@ class _AuthGateState extends State<AuthGate> {
     if (!mounted) return;
     // Form-analysis history + saved coach conversation for THIS uid.
     await context.read<AnalysisProvider>().loadForCurrentUser();
+    if (!mounted) return;
+    await context.read<EmgProvider>().loadForCurrentUser();
     if (!mounted) return;
     await context.read<AssistantProvider>().loadForCurrentUser();
     if (!mounted) return;

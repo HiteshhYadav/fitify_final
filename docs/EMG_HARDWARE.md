@@ -1,10 +1,13 @@
 # EMG muscle-signal module (planned)
 
-**Status: future scope.** Nothing in this document is implemented yet. The app
-has only a placeholder screen (`lib/features/app/screens/emg_screen.dart`) and a
-draft data contract (`lib/data/models/emg.dart`), both with mock values clearly
-marked as mock. This document records the hardware decisions the team has
-agreed so work can start without re-researching them.
+**Status: hardware in progress.** Firmware for build steps 1-4 exists
+(`hardware/fitify_emg/`, compile-checked, **not yet tested on real hardware**),
+plus a laptop-side receiver (`scripts/emg_receiver.py`) and live viewer. The
+app still has only a placeholder screen (`lib/features/app/screens/emg_screen.dart`)
+and a draft data contract (`lib/data/models/emg.dart`), both with mock values
+clearly marked as mock. To build the sensor, follow
+[`hardware/BUILD_GUIDE.md`](../hardware/BUILD_GUIDE.md). This document records
+the hardware decisions the team has agreed.
 
 ## Why add EMG at all
 
@@ -127,6 +130,16 @@ scratch: <https://github.com/upsidedownlabs/Muscle-BioAmp-Arduino-Firmware>
   720 Hz band needs about 1500 Hz or more, which means timer-driven or I2S DMA
   sampling; plain `analogRead()` in a loop is too slow.
 - Test that starting Wi-Fi does not disturb a running ADC1 DMA scan.
+
+**What was built (`hardware/fitify_emg/fitify_emg.ino`):** written fresh rather
+than from the Upside Down Labs sketches. A hardware timer wakes a sampling task
+2000 times a second (`analogRead()` is not safe inside the interrupt itself);
+serial and Wi-Fi run at lower priority so they cannot slow sampling. The
+firmware computes a 100 ms envelope only for the Serial Plotter and the LED. In
+Wi-Fi mode it sends the **raw** samples (with a running index, so lost packets
+are visible) by HTTP POST to `/emg/ingest`, and the server does the filtering
+and envelope in `models/emg_signal.py`. Keeping the raw signal on the server is
+what makes fatigue (median frequency) analysis possible later.
 
 Signal processing: rectify, then a moving RMS envelope (100-250 ms window).
 Normalise to the user's **maximum voluntary contraction (MVC)**; without MVC
