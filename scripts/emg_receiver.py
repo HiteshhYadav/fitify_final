@@ -1,0 +1,388 @@
+"""
+Fitify EMG receiver.
+
+The ESP32 (hardware/fitify_emg, Wi-Fi mode) POSTs raw ADC samples here. This
+keeps the last 150 s in memory, serves a processed live view, and runs timed
+muscle-monitoring sessions for the app (calibrate, record, report).
+
+Two ways to run it:
+  * inside the analysis server: scripts/analysis_server.py registers it, so
+    the ESP32 and the app talk to the same server, or
+  * on its own, without MediaPipe (only flask + numpy needed):
+        python scripts/emg_receiver.py        # 0.0.0.0:8000, FITIFY_PORT to change
+
+Endpoints:
+    POST /emg/ingest            {"device", "fs", "first_index", "samples": [...],
+                                 "dropped", "late"}  (sent by the ESP32, ~5x/s)
+    GET  /emg/status            connection + data-quality counters
+    GET  /emg/latest?seconds=5  filtered signal + envelope, binned for plotting
+    POST /emg/session           {"exercise", "kind": "rep"|"hold", "duration_s": 30|60|90}
+    GET  /emg/session/<id>      phase + live effort while running, report when done
+    DELETE /emg/session/<id>    cancel
+
+A session is a fixed timeline measured in the ESP32's own samples, so phases
+line up exactly with the signal: relax 5 s, squeeze 5 s (calibration), get
+ready 3 s, then record. The math lives in models/emg_signal.py.
+
+Samples carry a running index from the ESP32, so lost packets show up as
+"missing" instead of being silently stitched together. Missing samples are
+plotted as zero signal, never filled with made-up values.
+"""
+import os
+import sys
+import json
+import time
+import uuid
+import threading
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, ROOT)
+
+import numpy as np
+from flask import Blueprint, Flask, jsonify, request
+
+from models.emg_signal import (ADC_MAX, clean, envelope, clipping_fraction, bin_peaks,
+                               bin_means, calibrate, effort_series, contractions,
+                               analyze_session, TIMELINE_HZ)
+
+KEEP_SECONDS = 150            # longest session (90 s) + its 13 s lead-in, with room
+CONNECTED_WITHIN_S = 2.0
+PLOT_BINS = 400
+MAX_BODY_BYTES = 64 * 1024
+
+
+def enable_keep_alive():
+    """Serve HTTP/1.1 so the ESP32 can reuse one connection for every packet.
+    Werkzeug's default HTTP/1.0 closes the socket after each request, and
+    reconnecting several times a second over a phone hotspot drops samples."""
+    from werkzeug.serving import WSGIRequestHandler
+    WSGIRequestHandler.protocol_version = "HTTP/1.1"
+
+emg_bp = Blueprint("emg", __name__)
+_lock = threading.Lock()
+
+
+class _Stream:
+    """Ring buffer for one device, addressed by the ESP32's sample index."""
+
+    def __init__(self, device, fs):
+        self.device, self.fs = device, fs
+        self.size = int(fs * KEEP_SECONDS)
+        self.values = np.zeros(self.size, np.uint16)
+        self.valid = np.zeros(self.size, bool)
+        self.next_index = None
+        self.packets = 0
+        self.received = 0
+        self.missing = 0
+        self.device_dropped = 0
+        self.device_late = 0
+        self.first_packet_samples = None
+        self.first_seen = self.last_seen = time.time()
+
+    def add(self, first, samples):
+        n = len(samples)
+        if self.next_index is not None and first > self.next_index:
+            self.missing += first - self.next_index
+            start = max(self.next_index, first - self.size)
+            self.valid[np.arange(start, first) % self.size] = False
+        idx = np.arange(first, first + n) % self.size
+        self.values[idx] = samples
+        self.valid[idx] = True
+        self.next_index = first + n
+        if self.first_packet_samples is None:
+            self.first_packet_samples = n
+        self.packets += 1
+        self.received += n
+        self.last_seen = time.time()
+
+    def window(self, seconds):
+        end = self.next_index or 0
+        count = int(min(seconds * self.fs, self.size, end))
+        idx = np.arange(end - count, end) % self.size
+        return self.values[idx], self.valid[idx]
+
+    def range(self, start, end):
+        """Samples [start, end) by absolute index. Indexes that are not in the
+        buffer (too old, or not arrived yet) come back marked invalid."""
+        end = max(end, start)
+        idx = np.arange(start, end)
+        have = self.next_index or 0
+        inside = (idx < have) & (idx >= have - self.size)
+        pos = idx % self.size
+        return self.values[pos].copy(), self.valid[pos] & inside
+
+
+_stream = None
+
+
+# ---- Sessions --------------------------------------------------------------
+
+RELAX_S, SQUEEZE_S, READY_S = 5.0, 5.0, 3.0
+LEVEL_WINDOW_S = 0.4          # live signal level shown during calibration
+SESSION_DURATIONS = (30, 60, 90)
+LIVE_TRACE_S = 8.0
+SENSOR_LOST_AFTER_S = 3.0
+SESSIONS_DIR = os.path.join(ROOT, "results", "emg")
+
+
+class _Session:
+    def __init__(self, stream, exercise, kind, duration_s):
+        self.id = uuid.uuid4().hex[:12]
+        self.stream = stream
+        self.exercise, self.kind, self.duration_s = exercise, kind, duration_s
+        self.start = stream.next_index
+        fs = stream.fs
+        self.squeeze_at = self.start + int(RELAX_S * fs)
+        self.ready_at = self.squeeze_at + int(SQUEEZE_S * fs)
+        self.record_at = self.ready_at + int(READY_S * fs)
+        self.end_at = self.record_at + int(duration_s * fs)
+        self.calibration = None
+        self.report = None
+        self.failed = None   # "weak_squeeze" | "sensor_lost"
+        self.created = time.time()
+
+    def _calibrate(self):
+        fs = self.stream.fs
+        # Skip the start of each phase while the user reacts to the prompt.
+        rest_raw, rest_ok = self.stream.range(self.start + fs // 2, self.squeeze_at)
+        sq_raw, sq_ok = self.stream.range(self.squeeze_at + fs, self.ready_at)
+        self.calibration = calibrate(rest_raw[rest_ok], sq_raw[sq_ok], fs)
+        if not self.calibration["ok"]:
+            self.failed = "weak_squeeze"
+
+    def _level(self, now):
+        """Raw signal level (envelope, ADC counts) of the last moment, so the
+        app can show the sensor responding before calibration gives a scale."""
+        fs = self.stream.fs
+        raw, ok = self.stream.range(now - fs, now)
+        if not ok.any():
+            return 0.0
+        filled = np.where(ok, raw, raw[ok].mean())
+        env = envelope(clean(filled, fs), fs)
+        tail = env[-int(LEVEL_WINDOW_S * fs):-int(0.075 * fs)]
+        return round(float(tail.mean()), 1) if tail.size else 0.0
+
+    def _effort(self, start, end):
+        raw, ok = self.stream.range(start, end)
+        return effort_series(raw, ok, self.stream.fs,
+                             self.calibration["rest"], self.calibration["max"])
+
+    def _finish(self):
+        raw, ok = self.stream.range(self.record_at, self.end_at)
+        rep = analyze_session(raw, ok, self.stream.fs, self.calibration["rest"],
+                              self.calibration["max"], self.kind)
+        rep.update(id=self.id, exercise=self.exercise, duration_s=self.duration_s,
+                   device=self.stream.device, fs=self.stream.fs,
+                   calibration=self.calibration, created=self.created)
+        self.report = rep
+        try:
+            os.makedirs(SESSIONS_DIR, exist_ok=True)
+            with open(os.path.join(SESSIONS_DIR, f"{self.id}.json"), "w") as f:
+                json.dump(rep, f)
+            np.savez_compressed(os.path.join(SESSIONS_DIR, f"{self.id}_raw.npz"),
+                                raw=raw, valid=ok, fs=self.stream.fs)
+        except OSError as e:
+            print(f"[emg] could not save session {self.id}: {e}", flush=True)
+
+    def state(self, current_stream):
+        """Phase + whatever the app needs for that phase."""
+        if self.report is not None:
+            return dict(id=self.id, phase="done", report=self.report)
+        if self.failed is None and (current_stream is not self.stream or
+                                    time.time() - self.stream.last_seen > SENSOR_LOST_AFTER_S):
+            self.failed = "sensor_lost"
+        if self.failed:
+            return dict(id=self.id, phase="failed", reason=self.failed)
+
+        fs = self.stream.fs
+        now = self.stream.next_index
+        if now < self.squeeze_at:
+            return dict(id=self.id, phase="relax", level=self._level(now),
+                        phase_left_s=round((self.squeeze_at - now) / fs, 2),
+                        phase_total_s=RELAX_S)
+        if now < self.ready_at:
+            return dict(id=self.id, phase="squeeze", level=self._level(now),
+                        phase_left_s=round((self.ready_at - now) / fs, 2),
+                        phase_total_s=SQUEEZE_S)
+        if self.calibration is None:
+            self._calibrate()
+            if self.failed:
+                return dict(id=self.id, phase="failed", reason=self.failed)
+        if now < self.record_at:
+            return dict(id=self.id, phase="ready",
+                        phase_left_s=round((self.record_at - now) / fs, 2),
+                        phase_total_s=READY_S)
+        if now < self.end_at:
+            eff = self._effort(self.record_at, now)
+            # The newest ~150 ms is still filling the envelope window: skip it.
+            settled = eff[:-3] if eff.size > 3 else eff
+            trace = settled[-int(LIVE_TRACE_S * TIMELINE_HZ):]
+            return dict(id=self.id, phase="recording",
+                        elapsed_s=round((now - self.record_at) / fs, 2),
+                        phase_left_s=round((self.end_at - now) / fs, 2),
+                        phase_total_s=float(self.duration_s),
+                        effort_now=round(float(settled[-1]), 1) if settled.size else 0.0,
+                        trace=[round(float(v), 1) for v in trace],
+                        trace_hz=TIMELINE_HZ,
+                        contractions=len(contractions(settled)))
+        self._finish()
+        return dict(id=self.id, phase="done", report=self.report)
+
+
+_session = None
+
+
+@emg_bp.after_request
+def _allow_browser_reads(resp):
+    # The Flutter web build (flutter run -d chrome) is served from another
+    # origin, so the browser needs this header to read the read-only GETs.
+    if request.method == "GET":
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+    return resp
+
+
+@emg_bp.post("/emg/ingest")
+def ingest():
+    global _stream
+    if (request.content_length or 0) > MAX_BODY_BYTES:
+        return jsonify(error="packet too large"), 413
+    j = request.get_json(silent=True)
+    try:
+        device = str(j["device"])[:64]
+        fs = int(j["fs"])
+        first = int(j["first_index"])
+        samples = np.asarray(j["samples"], dtype=np.int64)
+        dropped = int(j.get("dropped", 0) or 0)
+        late = int(j.get("late", 0) or 0)
+    except (TypeError, KeyError, ValueError, AttributeError):
+        return jsonify(error="expected device, fs, first_index, samples"), 400
+    if not (100 <= fs <= 10000) or first < 0 or samples.ndim != 1 \
+            or samples.size == 0 or samples.size > fs \
+            or samples.min() < 0 or samples.max() > ADC_MAX:
+        return jsonify(error="values out of range"), 400
+
+    with _lock:
+        s = _stream
+        # New device, new rate, or the ESP32 rebooted (index went backwards):
+        # start a fresh recording instead of mixing sessions.
+        if s is None or s.device != device or s.fs != fs \
+                or (s.next_index is not None and first < s.next_index):
+            s = _stream = _Stream(device, fs)
+        s.add(first, samples.astype(np.uint16))
+        s.device_dropped = dropped
+        s.device_late = late
+    return jsonify(ok=True)
+
+
+@emg_bp.get("/emg/status")
+def status():
+    with _lock:
+        s = _stream
+        if s is None:
+            return jsonify(connected=False, device=None,
+                           hint="No data yet. Is the ESP32 in Wi-Fi mode and on the same network?")
+        now = time.time()
+        span = max(s.last_seen - s.first_seen, 1e-6)
+        return jsonify(
+            connected=(now - s.last_seen) < CONNECTED_WITHIN_S,
+            device=s.device,
+            fs=s.fs,
+            seconds_since_last_packet=round(now - s.last_seen, 2),
+            packets=s.packets,
+            samples_received=s.received,
+            # Samples that arrived after the first packet, over the time since it.
+            # Should sit near fs; much lower means packets are being lost.
+            received_rate_hz=(round((s.received - s.first_packet_samples) / span, 1)
+                              if s.packets > 1 else None),
+            missing_samples=s.missing,
+            device_dropped=s.device_dropped,
+            device_late=s.device_late,
+        )
+
+
+@emg_bp.get("/emg/latest")
+def latest():
+    seconds = min(max(request.args.get("seconds", 5, type=float), 0.5), KEEP_SECONDS)
+    with _lock:
+        s = _stream
+        if s is None or not s.next_index:
+            return jsonify(device=None, samples=0)
+        raw, valid = s.window(seconds)
+        raw, valid, fs, device = raw.copy(), valid.copy(), s.fs, s.device
+        age = time.time() - s.last_seen
+
+    good = raw[valid].astype(float)
+    if good.size == 0:
+        return jsonify(device=device, fs=fs, samples=0)
+    filled = np.where(valid, raw, good.mean())   # neutral value, then zeroed below
+    sig = clean(filled, fs)
+    sig[~valid] = 0.0
+    env = envelope(sig, fs)
+    return jsonify(
+        device=device,
+        fs=fs,
+        samples=int(raw.size),
+        seconds=round(raw.size / fs, 2),
+        seconds_since_last_packet=round(age, 2),
+        missing=int((~valid).sum()),
+        dc_counts=round(float(good.mean()), 1),
+        clipping=round(clipping_fraction(raw[valid]), 4),
+        rms=round(float(np.sqrt(np.mean(np.square(sig[valid])))), 2),
+        envelope_peak=round(float(env.max()), 2),
+        signal_peak=bin_peaks(sig, PLOT_BINS),
+        envelope=bin_means(env, PLOT_BINS),
+    )
+
+
+@emg_bp.post("/emg/session")
+def start_session():
+    global _session
+    j = request.get_json(silent=True) or {}
+    exercise = str(j.get("exercise") or "")[:64]
+    kind = j.get("kind") if j.get("kind") in ("rep", "hold") else "rep"
+    try:
+        duration = int(j.get("duration_s", 30))
+    except (TypeError, ValueError):
+        duration = 0
+    if not exercise or duration not in SESSION_DURATIONS:
+        return jsonify(error="expected exercise and duration_s in 30, 60, 90"), 400
+    with _lock:
+        s = _stream
+        if s is None or not s.next_index or time.time() - s.last_seen > CONNECTED_WITHIN_S:
+            return jsonify(error="sensor_offline"), 409
+        _session = _Session(s, exercise, kind, duration)
+        return jsonify(id=_session.id, relax_s=RELAX_S, squeeze_s=SQUEEZE_S,
+                       ready_s=READY_S, record_s=duration)
+
+
+@emg_bp.get("/emg/session/<sid>")
+def session_state(sid):
+    with _lock:
+        if _session is None or _session.id != sid:
+            return jsonify(error="unknown session"), 404
+        return jsonify(_session.state(_stream))
+
+
+@emg_bp.delete("/emg/session/<sid>")
+def cancel_session(sid):
+    global _session
+    with _lock:
+        if _session is not None and _session.id == sid:
+            _session = None
+    return jsonify(ok=True)
+
+
+if __name__ == "__main__":
+    app = Flask(__name__)
+    app.register_blueprint(emg_bp)
+
+    @app.get("/health")
+    def health():
+        return jsonify(ok=True, service="emg-receiver")
+
+    enable_keep_alive()
+    port = int(os.environ.get("FITIFY_PORT", "8000"))
+    print(f"Fitify EMG receiver on http://0.0.0.0:{port}  (ESP32 -> http://<this laptop's IP>:{port})",
+          flush=True)
+    app.run(host="0.0.0.0", port=port, threaded=True)

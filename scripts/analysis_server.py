@@ -15,6 +15,7 @@ Endpoints:
     GET  /health              -> {"ok": true, "model": "..."}
     POST /analyze  (video=@)  -> full analysis JSON (see _result_json)
     GET  /video/<job_id>      -> the H.264 overlay .mp4
+    /emg/...                  -> EMG sensor stream (see emg_receiver.py)
 """
 import os
 import sys
@@ -36,6 +37,7 @@ from flask import Flask, request, jsonify, send_file, abort
 from extract_landmarks import ensure_model, make_landmarker
 from shadow_trainer import dense_extract, classify, render_overlay
 from models.form_metrics import analyze, EXERCISES
+from emg_receiver import emg_bp, enable_keep_alive
 
 ONNX = os.path.join(ROOT, "fitify_pose_gru.onnx")
 DATA_DIR = os.path.join(ROOT, "data")
@@ -44,6 +46,7 @@ OUT_DIR = os.path.join(ROOT, "results", "server")
 os.makedirs(OUT_DIR, exist_ok=True)
 
 app = Flask(__name__)
+app.register_blueprint(emg_bp)   # the ESP32 EMG sensor streams to this same server
 
 # ---- load the heavy models once, at startup ----
 print("loading id_to_label + pose landmarker ...", flush=True)
@@ -302,6 +305,7 @@ def video(job_id):
 
 
 if __name__ == "__main__":
+    enable_keep_alive()   # the ESP32 reuses one connection for its EMG packets
     port = int(os.environ.get("FITIFY_PORT", "8000"))
     print(f"Fitify analysis server on http://0.0.0.0:{port}  (iOS sim -> 127.0.0.1:{port})", flush=True)
     app.run(host="0.0.0.0", port=port, threaded=True)
