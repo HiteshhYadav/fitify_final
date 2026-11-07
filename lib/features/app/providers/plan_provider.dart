@@ -177,8 +177,10 @@ class PlanProvider extends ChangeNotifier {
         ..clear()
         ..addAll(doneDays.map((e) => (e as num).toInt()));
     } else {
+      // Not persisted here: "no progress" can also mean the read failed, and
+      // writing now would overwrite real progress. New users are saved as
+      // soon as onboarding starts (see updateProfile).
       _startDate = DateTime.now();
-      await _persist();
     }
     _restored = true;
     _regenerate();
@@ -186,9 +188,17 @@ class PlanProvider extends ChangeNotifier {
 
   /// Called when the profile changes (after onboarding or an edit). Generating
   /// a brand-new plan also (re)starts the progression clock.
+  ///
+  /// Only ever for this user's own loaded state, and never over real progress:
+  /// a blank profile also shows up mid sign-in and when a profile read fails,
+  /// and resetting then would wipe a returning user's saved progress.
   void updateProfile(UserProfile profile, {bool resetStart = false}) {
     _profile = profile;
-    if (resetStart || !profile.onboardingComplete) {
+    final noProgress = _completedIds.isEmpty &&
+        _completedDates.isEmpty &&
+        _completedDays.isEmpty;
+    if (_restored &&
+        (resetStart || (!profile.onboardingComplete && noProgress))) {
       _startDate = DateTime.now();
       _completedIds.clear();
       _persist();

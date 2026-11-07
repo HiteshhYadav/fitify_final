@@ -7,10 +7,13 @@ import '../models/user_profile.dart';
 /// Cloud persistence + authentication layer.
 /// Profile and plan progress live under users/{uid}.
 class FirestoreService {
-  FirestoreService()
-      : _db = FirebaseFirestore.instance,
-        _auth = FirebaseAuth.instance,
-        _google = GoogleSignIn();
+  FirestoreService({
+    FirebaseFirestore? db,
+    FirebaseAuth? auth,
+    GoogleSignIn? google,
+  })  : _db = db ?? FirebaseFirestore.instance,
+        _auth = auth ?? FirebaseAuth.instance,
+        _google = google ?? GoogleSignIn();
 
   final FirebaseFirestore _db;
   final FirebaseAuth _auth;
@@ -45,9 +48,16 @@ class FirestoreService {
     return _auth.signInWithCredential(credential);
   }
 
+  /// Firebase first and unconditionally: it is what actually changes the
+  /// account. Google Sign-In throws on platforms it isn't set up for (web with
+  /// no client id, Windows), and that must never leave the user stuck signed in.
   Future<void> signOut() async {
-    await _google.signOut();
     await _auth.signOut();
+    try {
+      await _google.signOut();
+    } catch (_) {
+      // No Google session to end here.
+    }
   }
 
   // ── User data ─────────────────────────────────────────────────────────────

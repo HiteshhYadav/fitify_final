@@ -16,7 +16,6 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
-  final _nameCtrl = TextEditingController();
 
   bool _isSignIn = true;
   bool _loading = false;
@@ -29,7 +28,6 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailCtrl.dispose();
     _passCtrl.dispose();
-    _nameCtrl.dispose();
     super.dispose();
   }
 
@@ -45,10 +43,9 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_isSignIn) {
         await _firestore.signInWithEmail(email, pass);
       } else {
-        final cred = await _firestore.createAccount(email, pass);
-        if (_nameCtrl.text.trim().isNotEmpty) {
-          await cred.user?.updateDisplayName(_nameCtrl.text.trim());
-        }
+        // The name is asked once, at the end of onboarding (works for Google
+        // sign-ups too) and stored on the profile.
+        await _firestore.createAccount(email, pass);
       }
     } on FirebaseAuthException catch (e) {
       setState(() => _error = _friendlyError(e.code));
@@ -165,14 +162,6 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildForm() {
     return Column(
       children: [
-        if (!_isSignIn) ...[
-          _AuthField(
-            controller: _nameCtrl,
-            hint: 'Full name',
-            icon: Icons.person_outline_rounded,
-          ),
-          const SizedBox(height: 12),
-        ],
         _AuthField(
           controller: _emailCtrl,
           hint: 'Email address',

@@ -40,7 +40,11 @@ class AssistantProvider extends ChangeNotifier {
 
   /// Restore this uid's saved conversation (most recent thread) on sign-in.
   Future<void> loadForCurrentUser() async {
+    // Keep the context: the provider tree already set it for this user, and
+    // it only runs again on the next profile or plan change.
+    final context = _context;
     reset();
+    _context = context;
     final threads = await _firestore?.loadChatThreads() ?? const [];
     if (threads.isEmpty) return;
     final raw = (threads.first['messages'] as List?) ?? const [];

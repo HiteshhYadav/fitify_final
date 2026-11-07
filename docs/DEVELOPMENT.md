@@ -28,6 +28,7 @@ changes.
 | File | What it proves |
 |---|---|
 | `test/plan_completion_test.dart` | Completing today's workout marks the day done and advances the active day; a second workout on the same date still advances; completion persists across a provider reload (simulated app restart) |
+| `test/multi_user_test.dart` | Two accounts on one device keep separate profiles and progress; a failed profile read never wipes saved progress; sign-out survives a Google sign-out error; the coach keeps its personal context through sign-in |
 | `test/score_color_test.dart` | Overall score colours (60+ green, below orange) and ROM thresholds |
 | `test/user_data_persistence_test.dart` | `AnalysisReport` (metrics + overlay video reference) and `ChatMessage` survive a JSON round-trip; completing a workout writes progress and exercise-level history exactly once |
 | `test/widget_test.dart` | **Skipped on purpose.** Pumping the real app root needs Firebase, which is not initialised in the plain test VM. Re-enable with Firebase test mocks, never by weakening the auth flow |
