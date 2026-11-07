@@ -92,12 +92,6 @@ Academic deliverables (SRS, design diagrams, technical report) are in
 | AI coach | Working (online with key, offline without) |
 | EMG muscle-signal analysis | Planned. Hardware chosen, UI placeholder only. See [docs/EMG_HARDWARE.md](docs/EMG_HARDWARE.md) |
 
-## Team
-
-- **Vishard Mehta** (team lead)
-- Hitesh Yadav
-- Parth Gogia
-- Mrinal Seth
 
 ## License
 
