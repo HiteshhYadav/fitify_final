@@ -11,7 +11,7 @@ Rep counting + form grading live in models/form_metrics.py.
 Run:
     python scripts/shadow_trainer.py VIDEO [--onnx fitify_pose_gru.onnx]
 """
-import os, sys, json, argparse
+import os, sys, json, argparse, functools
 import numpy as np
 import cv2
 
@@ -67,10 +67,12 @@ def _fit(fr, out_w):
     return cv2.resize(fr, (int(w * s), int(h * s)))
 
 
-def dense_extract(video, landmarker, target_fps=14, max_frames=800, out_w=640):
+def dense_extract(video, landmarker, target_fps=14, max_frames=800, out_w=640,
+                  on_progress=None):
     """Read the clip, detect landmarks at a fixed ~target_fps (so fast reps in
     long clips aren't aliased). Seek-based sampling, robust to codecs where
-    sequential read fails. Returns (arr (T,33,4) pixel-space, frames, fps_eff)."""
+    sequential read fails. Returns (arr (T,33,4) pixel-space, frames, fps_eff).
+    on_progress(done, total) is called as frames are processed."""
     cap = cv2.VideoCapture(video)
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 0
     src_fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
@@ -82,7 +84,9 @@ def dense_extract(video, landmarker, target_fps=14, max_frames=800, out_w=640):
             stride = int(np.ceil(total / max_frames))
         idxs = np.arange(0, total, stride)
         fps_eff = src_fps / stride
-        for ix in idxs:
+        for n, ix in enumerate(idxs):
+            if on_progress and n % 10 == 0:
+                on_progress(n, len(idxs))
             cap.set(cv2.CAP_PROP_POS_FRAMES, int(ix))
             ok, fr = cap.read()
             if not ok:
@@ -116,13 +120,20 @@ def _detected_mask(arr, vis_thresh=0.3, min_kp=8):
     return (vis > vis_thresh).sum(axis=1) >= min_kp  # (T,)
 
 
+@functools.lru_cache(maxsize=2)
+def _classifier(onnx):
+    """Loaded once per model file; ONNX Runtime sessions are safe to share
+    between threads."""
+    return ort.InferenceSession(onnx, providers=["CPUExecutionProvider"])
+
+
 def classify(arr, onnx, id_to_label):
     mask = _detected_mask(arr)
     valid = arr[mask] if mask.any() else arr       # only real detections
     coverage = float(mask.mean())                  # fraction of clip with a pose
     idx = np.linspace(0, len(valid) - 1, 32).astype(int)
     feats = normalize_sequence(valid[idx])[None]
-    sess = ort.InferenceSession(onnx, providers=["CPUExecutionProvider"])
+    sess = _classifier(onnx)
     logits = sess.run(None, {sess.get_inputs()[0].name: feats})[0][0]
     p = np.exp(logits - logits.max()); p /= p.sum()
     k = int(p.argmax())

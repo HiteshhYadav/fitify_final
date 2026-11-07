@@ -13,15 +13,14 @@ Stated plainly so nobody is surprised, in a demo or in code review.
 | Split is per clip | Not grouped by source video or person; near-duplicates could straddle the split. |
 | Not real time | Upload-and-analyse. End-to-end time is dominated by per-frame pose extraction, not the 1 ms classifier. |
 | Fast shallow reps | Very fast partial reps can undercount. |
-| Server must be running | Analysis needs the local Flask server; it has no authentication and is not hosted. |
+| Server must be running | Analysis and the online coach need the analysis server. It is not hosted yet. |
 | Overlay depends on the server | Saved reports point at the server's overlay URL. If that machine or address changes, older overlays stop playing (scores and charts remain). |
 
 ### App
 
 | Limitation | Detail |
 |---|---|
-| Android analysis not configured | `kAnalysisServer` is `127.0.0.1` (correct for the iOS simulator). Android needs `10.0.2.2` (emulator) or a LAN IP, plus a cleartext-HTTP allowance in the manifest. |
-| Client-side Groq key | Fine for a demo, not for production. |
+| Android release needs HTTPS | Debug builds may use plain `http://`; release builds block it, so a release APK needs an HTTPS server address (`--dart-define=FITIFY_SERVER=...`). |
 | Self-reported completion | Streaks and progress trust that the user did the workout. |
 | Estimates, not measurements | Calories and minutes come from tables, not sensors. |
 | One chat thread | The coach keeps a single conversation (`main`). |
@@ -61,11 +60,10 @@ sensor for left/right balance; recording video and EMG together. See
 
 ### Longer term
 
-7. **Hosted analysis service** with authentication, so the app works without a
-   laptop nearby.
+7. **Hosted analysis service**, so the app works without a laptop nearby (the
+   server already supports login checks).
 8. **On-device inference** (TFLite) for the classifier, and possibly pose.
-9. **Server-side proxy for the LLM key.**
-10. Live, real-time feedback during a set.
+9. Live, real-time feedback during a set.
 
 ## Cleanup candidates (small, safe)
 

@@ -17,5 +17,8 @@ tqdm
 onnxruntime
 scipy
 flask
+waitress         # production web server (Windows + Linux)
+google-auth      # checks Firebase login tokens (no credentials needed)
+requests         # used by google-auth to fetch Google's public certs
 imageio-ffmpeg   # bundles a static ffmpeg -> H.264 overlay that iOS can play
 matplotlib       # shadow_trainer.py dashboard (optional)

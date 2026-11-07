@@ -7,7 +7,7 @@ Fitify has two back ends:
 2. **Firebase**: Authentication for accounts and Cloud Firestore for each
    user's data.
 
-Plus one optional external API, **Groq**, for the AI coach.
+Plus one external API, **Groq**, for the AI coach (called by the server).
 
 ---
 
@@ -37,11 +37,16 @@ in memory, so each request only pays for inference.
 .venv312/bin/python scripts/analysis_server.py
 ```
 
-- Listens on `0.0.0.0:8000` (override with `FITIFY_PORT`), `threaded=True`.
+- Served by Waitress (production server): `0.0.0.0:8000`, override with
+  `FITIFY_PORT`. One process with many threads, because the EMG stream and
+  sessions live in this process's memory. Don't run several processes.
 - Prints `ready.` once models are loaded.
 - Writes overlay videos to `results/server/<job_id>.mp4` (gitignored).
 - Needs `fitify_pose_gru.onnx`, `pose_landmarker_full.task` and
   `data/id_to_label.json` at the repo root.
+- Settings: `FITIFY_MAX_ANALYSES` (clips at once, default 2, each holds up to
+  about 800 MB), `FITIFY_REQUIRE_AUTH=1`, `FITIFY_DEVICE_KEY`,
+  `FITIFY_OVERLAY_DAYS` (default 30), `GROQ_API_KEY`.
 
 ### Endpoints
 
@@ -63,9 +68,26 @@ Multipart form upload.
 | `video` | yes | The clip file |
 | `exercise` | no | Skip classification and force this exercise slug (confidence becomes 1.0) |
 
-Errors: `400` if there is no `video` field, `422` if the video cannot be read.
+Returns `202 {"job_id", "status": "queued"}` straight away; the clip is processed
+in the background, at most `FITIFY_MAX_ANALYSES` at a time. `400` if there is no
+`video` field, `401` without a valid login when auth is on. Uploads over 300 MB
+are refused.
 
-Response (all exercises):
+#### `GET /analyze/<job_id>`
+
+Poll this for progress and the result.
+
+| Key | Meaning |
+|---|---|
+| `status` | `queued`, `processing`, `done` or `failed` |
+| `stage`, `progress` | `queued`, `pose` (with `progress` 0-1), `scoring`, `overlay` |
+| `result` | The report below, as soon as `status` is `done` |
+| `overlay` | `pending`, `rendering`, `ready` or `failed`. It finishes after the score |
+| `reason` | When failed: `unreadable` or `error` |
+
+With auth on, another user's job answers `404`.
+
+`result` (all exercises):
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -115,8 +137,8 @@ are still returned and stored.
 
 #### `GET /video/<job_id>`
 
-Serves the overlay MP4 (`video/mp4`, range requests supported). Jobs are kept in
-an in-memory map; after a server restart it falls back to
+Serves the overlay MP4 (`video/mp4`, range requests supported), or `202` while it
+is still rendering. Jobs are kept in an in-memory map; after a server restart it falls back to
 `results/server/<job_id>.mp4`, so overlays in older reports keep playing.
 
 #### EMG endpoints (`scripts/emg_receiver.py`)
@@ -168,14 +190,22 @@ written to `results/emg/<id>.json` and `<id>_raw.npz` (gitignored).
   `NaN`, which is invalid JSON and makes Dart's decoder reject the whole
   response. `_clean()` replaces non-finite floats with `null` recursively.
 - **Detection gating.** See [ML_PIPELINE.md](ML_PIPELINE.md#detection-gating).
-- **No authentication.** The server is meant for the developer's machine or a
-  private network during this project phase. Do not expose it publicly as is.
+- **Login check** (`scripts/server_auth.py`). With `FITIFY_REQUIRE_AUTH=1` every
+  route except `/health`, `/video` and `/emg/ingest` needs the app's Firebase ID
+  token. Checking it only needs Google's public certificates: no service account
+  and no cloud credentials. Set it on any server reachable from the internet.
+- **Cleanup.** Uploads are deleted when a job ends; overlay videos are deleted
+  after `FITIFY_OVERLAY_DAYS`.
+- **One pose model per worker.** A landmarker never runs two clips at once, and
+  the ONNX classifier is loaded once and shared.
 
 ### How the app calls it
 
-`AnalysisProvider._analyzeOnServer` posts to `$kAnalysisServer/analyze` with a
-150-second timeout and maps the JSON into an `AnalysisReport`. The overlay is
-played with `VideoPlayerController.networkUrl` (`overlayIsNetwork = true`). If
+`AnalysisProvider._analyzeOnServer` posts to `$kAnalysisServer/analyze`, polls the
+job every second (up to 4 minutes in total) and maps the result into an
+`AnalysisReport`. The report opens as soon as the score is ready; the overlay
+player waits for `/video/<job_id>` to stop answering `202`, then plays it with
+`VideoPlayerController.networkUrl` (`overlayIsNetwork = true`). If
 the call fails, `submit()` returns `null` and the UI shows "Analysis
 unavailable". There is no mock fallback.
 
@@ -291,21 +321,21 @@ A thin layer over `shared_preferences` that sits in front of Firestore.
 
 ---
 
-## 4. AI coach API (Groq)
+## 4. AI coach API (`scripts/coach_api.py`)
+
+`POST /coach/chat` with `{message, context, history}` returns `{reply}`, or `503`
+when Groq can't answer. The app calls this; only the server talks to Groq.
 
 | Setting | Value |
 |---|---|
 | Endpoint | `https://api.groq.com/openai/v1/chat/completions` (OpenAI-compatible) |
 | Model | `openai/gpt-oss-120b` (reasoning effort low; `llama-3.3-70b-versatile` was retired by Groq) |
-| Temperature / max tokens | 0.7 / 420 (coach chat), 0.5 / 360 (EMG summary) |
+| Temperature / max tokens | 0.7 / 420 |
 | Timeout | 20 s |
 | Context sent | System prompt + personalization brief + last 10 messages + the new message |
-| Key | `GROQ_API_KEY` in `assets/.env` |
+| Key | `GROQ_API_KEY` environment variable, or in `assets/.env` on a laptop |
 
 The system prompt asks for a warm, concise human-trainer tone, 2 to 4 short
 sentences, `- ` bullets for lists, no em dashes, no headings, and to point form
-questions to the Analyze tab. With no key or on any error,
+questions to the Analyze tab. If the server or Groq can't answer,
 `MockAssistantRepository` answers offline.
-
-The key ships inside the client build, which is acceptable for a class demo.
-For production, route the call through a server that holds the key.

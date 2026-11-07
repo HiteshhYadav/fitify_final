@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
@@ -664,15 +665,26 @@ class OverlayVideoPlayer extends StatefulWidget {
 
 class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
   late VideoPlayerController _controller;
+  bool _hasController = false;
   bool _initialized = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (widget.isNetwork && !await _overlayReady()) {
+      if (mounted) setState(() => _error = 'Overlay not available');
+      return;
+    }
+    if (!mounted) return;
     _controller = widget.isNetwork
         ? VideoPlayerController.networkUrl(Uri.parse(widget.videoPath))
         : VideoPlayerController.file(File(widget.videoPath));
+    _hasController = true;
     _controller.initialize().then((_) {
       if (!mounted) return;
       setState(() => _initialized = true);
@@ -683,9 +695,28 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
     });
   }
 
+  /// The server renders the overlay after the score, so a fresh report can
+  /// open first. It answers 202 until the video is there.
+  Future<bool> _overlayReady() async {
+    final deadline = DateTime.now().add(const Duration(minutes: 3));
+    while (mounted && DateTime.now().isBefore(deadline)) {
+      try {
+        final res = await http
+            .head(Uri.parse(widget.videoPath))
+            .timeout(const Duration(seconds: 8));
+        if (res.statusCode == 200) return true;
+        if (res.statusCode != 202) return false;
+      } catch (_) {
+        // A network blip: keep waiting until the deadline.
+      }
+      await Future<void>.delayed(const Duration(seconds: 2));
+    }
+    return false;
+  }
+
   @override
   void dispose() {
-    _controller.dispose();
+    if (_hasController) _controller.dispose();
     super.dispose();
   }
 
@@ -732,7 +763,7 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
               ),
             ),
             const SizedBox(height: 12),
-            Text('Loading overlay…',
+            Text('Preparing your skeleton video',
                 style: AppTextStyles.caption
                     .copyWith(color: AppColors.textTertiary)),
           ],

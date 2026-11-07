@@ -1,0 +1,35 @@
+# Fitify server stack: the analysis server behind Caddy, which adds HTTPS.
+# Run from this folder: docker compose up -d --build
+# Settings come from deploy/.env (copy .env.example). See docs/DEPLOYMENT.md.
+services:
+  server:
+    build:
+      context: ..
+    image: fitify-server
+    restart: unless-stopped
+    environment:
+      GROQ_API_KEY: ${GROQ_API_KEY:?set GROQ_API_KEY in deploy/.env}
+      FITIFY_DEVICE_KEY: ${FITIFY_DEVICE_KEY:?set FITIFY_DEVICE_KEY in deploy/.env}
+      FITIFY_MAX_ANALYSES: ${FITIFY_MAX_ANALYSES:-2}
+    volumes:
+      - overlays:/app/results
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      FITIFY_DOMAIN: ${FITIFY_DOMAIN:?set FITIFY_DOMAIN in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  overlays:
+  caddy_data:
+  caddy_config:

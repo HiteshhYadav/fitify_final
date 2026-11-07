@@ -1,7 +1,7 @@
 # Architecture
 
 Fitify has three tiers: a Flutter client, a local Python analysis service, and
-Firebase. An external LLM API is used optionally by the coach.
+Firebase. The server also calls an external LLM API for the coach.
 
 ## System overview
 
@@ -37,7 +37,8 @@ flowchart LR
     F -- "JSON report + overlay URL" --> P
     P -- "sign in / out" --> AUTH
     P -- "read / write own data" --> FS
-    P -- "chat prompt + user context" --> LLM
+    P -- "POST /coach/chat" --> F
+    F -- "chat prompt + user context" --> LLM
 ```
 
 | Tier | Responsibility | Why it lives there |
@@ -62,7 +63,7 @@ sequenceDiagram
     participant P as Providers
     participant FS as Firestore
 
-    M->>M: Firebase.initializeApp, load assets/.env
+    M->>M: Firebase.initializeApp
     M->>M: AppColors.setMode(saved theme) before first frame
     M->>G: runApp (home = AuthGate)
     G->>FA: listen authStateChanges()
@@ -133,15 +134,17 @@ sequenceDiagram
 
     U->>A: pick from Photos / Files or record up to 60 s
     A->>AP: submit(videoPath)
-    AP->>SV: POST /analyze (multipart field "video"), 150 s timeout
+    AP->>SV: POST /analyze (multipart field "video")
+    SV-->>AP: 202 job_id, then AP polls GET /analyze/<job_id>
     SV->>SV: dense landmark extraction (~14 fps, max 360 frames)
     SV->>SV: detection gating, classify with Bi-GRU (32 frames)
     SV->>SV: form_metrics.analyze -> score, reps, ROM, tempo, symmetry
-    SV->>SV: render skeleton overlay, transcode to H.264
-    SV-->>AP: JSON report + overlay_url
+    SV-->>AP: status done: JSON report + overlay_url
     AP->>FS: users/{uid}/analysisHistory/{reportId}
     AP-->>A: AnalysisReport
-    A->>U: Analysis Report screen (score, radar, charts, overlay video)
+    A->>U: Analysis Report screen (score, radar, charts)
+    SV->>SV: render skeleton overlay, transcode to H.264
+    A->>SV: player polls /video/<job_id> (202 until ready), then plays it
     Note over AP,SV: Server unreachable: submit() returns null,<br/>UI shows "Analysis unavailable", clip kept for retry
 ```
 
@@ -150,11 +153,11 @@ sequenceDiagram
 1. `AssistantProvider` receives a context brief from the provider tree:
    `CoachCopy.assistantBrief(profile, plan)` plus a line about the current day
    and this week's completed sessions.
-2. `send(text)` calls the repository. `GroqAssistantRepository` sends the
-   system prompt (with the brief) plus the last 10 messages to
-   `https://api.groq.com/openai/v1/chat/completions`
+2. `send(text)` calls the repository. `ServerAssistantRepository` posts the
+   question, the brief and the last 10 messages to `/coach/chat`, and the server
+   adds the system prompt and calls `https://api.groq.com/openai/v1/chat/completions`
    (`openai/gpt-oss-120b`, low reasoning effort, temperature 0.7, max 420 tokens, 20 s timeout).
-3. With no key, or on error, `MockAssistantRepository` answers with
+3. If the server or Groq can't answer, `MockAssistantRepository` answers with
    keyword-aware canned replies.
 4. The conversation is saved to `users/{uid}/chats/main`.
 
@@ -163,10 +166,13 @@ sequenceDiagram
 - Firestore rules allow a request to read or write `users/{userId}/**` only
   when `request.auth.uid == userId`. Everything else is denied.
 - The local cache is keyed by uid, with a `guest` scope when signed out.
-- Secrets: only `assets/.env` (the Groq key) is secret and it is gitignored.
+- Secrets: the Groq key stays on the server (`GROQ_API_KEY`, or the gitignored
+  `assets/.env` on a laptop) and is not bundled into the app.
   The Firebase client config files are identifiers and are committed.
-- The analysis server has no authentication. It is designed to run on the
-  developer's own machine or a private network for this project phase.
+- The analysis server checks the Firebase login on every request when
+  `FITIFY_REQUIRE_AUTH=1` (the hosted setup). It is off by default so a laptop
+  on a hotspot works without internet. Overlay videos stay reachable by their
+  random id, and `/emg/ingest` by `FITIFY_DEVICE_KEY` when set.
 
 ## Where each concern lives
 
@@ -183,5 +189,5 @@ sequenceDiagram
 | Analysis server | `scripts/analysis_server.py` |
 | Pose extraction, classification, overlay | `scripts/shadow_trainer.py` |
 | Form scoring | `models/form_metrics.py` |
-| Coach | `lib/data/repositories/groq_assistant_repository.dart`, `assistant_repository.dart` |
+| Coach | `scripts/coach_api.py`, `lib/data/repositories/server_assistant_repository.dart`, `assistant_repository.dart` |
 | Security rules | `firestore.rules` |

@@ -1,12 +1,10 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
-import 'data/repositories/assistant_repository.dart';
-import 'data/repositories/groq_assistant_repository.dart';
+import 'data/repositories/server_assistant_repository.dart';
 import 'data/repositories/workout_repository.dart';
 import 'data/services/coach_copy.dart';
 import 'data/services/firestore_service.dart';
@@ -32,12 +30,6 @@ Future<void> main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  try {
-    await dotenv.load(fileName: 'assets/.env');
-  } catch (_) {
-    // No .env bundled — offline coach will be used.
-  }
-
   // Resolve the saved theme BEFORE the first frame so the app never flashes the
   // wrong mode. Light is the default; a saved dark preference is honoured.
   AppColors.setMode(await LocalStorageService().loadThemeDark());
@@ -47,13 +39,6 @@ Future<void> main() async {
 
 class FitifyApp extends StatelessWidget {
   const FitifyApp({super.key});
-
-  AssistantRepository _buildAssistantRepo() {
-    final key = dotenv.maybeGet('GROQ_API_KEY')?.trim() ?? '';
-    return key.isEmpty
-        ? MockAssistantRepository()
-        : GroqAssistantRepository(key);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +66,7 @@ class FitifyApp extends StatelessWidget {
         ChangeNotifierProxyProvider2<OnboardingProvider, PlanProvider,
             AssistantProvider>(
           create: (_) =>
-              AssistantProvider(_buildAssistantRepo(), firestore: firestore),
+              AssistantProvider(ServerAssistantRepository(), firestore: firestore),
           update: (_, onb, plan, assistant) {
             final brief = CoachCopy.assistantBrief(onb.profile, plan.plan);
             final progress = plan.hasPlan

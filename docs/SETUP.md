@@ -34,11 +34,11 @@ cd Fitify
 flutter pub get
 ```
 
-## 3. Create `assets/.env` (required)
+## 3. Add the coach key (optional)
 
-The app reads `assets/.env` at startup and the file is declared as an asset,
-so **the build fails if it is missing**. It is gitignored on purpose because it
-holds the AI coach key.
+The AI coach runs through the analysis server, which reads `GROQ_API_KEY` from
+the environment or from `assets/.env`. The key is **not** bundled into the app,
+and the file is gitignored on purpose.
 
 macOS / Linux:
 
@@ -52,9 +52,9 @@ Windows (PowerShell):
 Set-Content -Path assets/.env -Value "GROQ_API_KEY="
 ```
 
-Leaving the key empty is fine: the app uses the built-in offline coach. To
-enable the full AI coach, create a free key at <https://console.groq.com> and
-paste it after the `=`. Restart the app afterwards.
+Without a key the app uses the built-in offline coach. To enable the full AI
+coach, create a free key at <https://console.groq.com> and paste it after the
+`=`. The server picks it up on the next message.
 
 A key inside a client app is visible to anyone who inspects the build. That is
 acceptable for a class demo; production would proxy the call through a server.
@@ -229,7 +229,6 @@ flutter build linux
 
 | Symptom | Fix |
 |---|---|
-| Build fails about a missing `assets/.env` | Create it (step 3). |
 | Signed in but everything is empty | Deploy the Firestore rules and check the sign-in provider is enabled. |
 | "Analysis unavailable" in Analyze | Start the analysis server (step 6) and check the address for your platform. |
 | `pip install mediapipe` fails | You are not on Python 3.12. Recreate the venv with `python3.12`. |

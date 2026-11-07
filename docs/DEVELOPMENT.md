@@ -29,6 +29,7 @@ changes.
 |---|---|
 | `test/plan_completion_test.dart` | Completing today's workout marks the day done and advances the active day; a second workout on the same date still advances; completion persists across a provider reload (simulated app restart) |
 | `test/multi_user_test.dart` | Two accounts on one device keep separate profiles and progress; a failed profile read never wipes saved progress; sign-out survives a Google sign-out error; the coach keeps its personal context through sign-in |
+| `test/server_assistant_test.dart` | The coach sends the question and brief to the server, and falls back to offline replies when it can't answer |
 | `test/score_color_test.dart` | Overall score colours (60+ green, below orange) and ROM thresholds |
 | `test/user_data_persistence_test.dart` | `AnalysisReport` (metrics + overlay video reference) and `ChatMessage` survive a JSON round-trip; completing a workout writes progress and exercise-level history exactly once |
 | `test/widget_test.dart` | **Skipped on purpose.** Pumping the real app root needs Firebase, which is not initialised in the plain test VM. Re-enable with Firebase test mocks, never by weakening the auth flow |
@@ -125,7 +126,8 @@ Edit the `.puml` or `.html` source and re-render; commands are in
 ```bash
 .venv312/bin/python scripts/analysis_server.py &
 curl http://127.0.0.1:8000/health
-curl -F "video=@some_clip.mp4" http://127.0.0.1:8000/analyze | python3 -m json.tool
+curl -F "video=@some_clip.mp4" http://127.0.0.1:8000/analyze     # returns a job_id
+curl http://127.0.0.1:8000/analyze/<job_id> | python3 -m json.tool
 ```
 
 Or offline, with a full report written to `results/shadow/<clip>/`:
@@ -139,7 +141,8 @@ matches what you see, and `overlay_url` plays.
 
 ## Demo checklist
 
-1. `assets/.env` exists (add the Groq key if you want the online coach).
+1. The server has the Groq key if you want the online coach (`assets/.env` on a
+   laptop).
 2. Firestore rules are deployed.
 3. Analysis server running, `/health` returns `ok`.
 4. Phone and laptop on a network you control (hotspot or travel router), and

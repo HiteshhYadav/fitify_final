@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 /// Base URL of the local analysis server (scripts/analysis_server.py), which
@@ -16,4 +17,15 @@ String _analysisServer() {
     return 'http://10.0.2.2:8000';
   }
   return 'http://127.0.0.1:8000';
+}
+
+/// Headers for server calls: the signed-in user's Firebase token, which the
+/// hosted server requires. Empty when signed out (a laptop server ignores it).
+Future<Map<String, String>> serverHeaders() async {
+  try {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    return token == null ? const {} : {'Authorization': 'Bearer $token'};
+  } catch (_) {
+    return const {};
+  }
 }

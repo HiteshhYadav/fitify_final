@@ -37,11 +37,13 @@ import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
 import numpy as np
 from flask import Blueprint, Flask, jsonify, request
 
+from server_auth import allow_browser, device_allowed, require_user
 from models.emg_signal import (ADC_MAX, clean, envelope, clipping_fraction, bin_peaks,
                                bin_means, calibrate, effort_series, contractions,
                                analyze_session, TIMELINE_HZ)
@@ -233,18 +235,14 @@ class _Session:
 _session = None
 
 
-@emg_bp.after_request
-def _allow_browser_reads(resp):
-    # The Flutter web build (flutter run -d chrome) is served from another
-    # origin, so the browser needs this header to read the read-only GETs.
-    if request.method == "GET":
-        resp.headers["Access-Control-Allow-Origin"] = "*"
-    return resp
+emg_bp.after_request(allow_browser)
 
 
 @emg_bp.post("/emg/ingest")
 def ingest():
     global _stream
+    if not device_allowed():
+        return jsonify(error="unknown device"), 403
     if (request.content_length or 0) > MAX_BODY_BYTES:
         return jsonify(error="packet too large"), 413
     j = request.get_json(silent=True)
@@ -276,6 +274,7 @@ def ingest():
 
 
 @emg_bp.get("/emg/status")
+@require_user
 def status():
     with _lock:
         s = _stream
@@ -302,6 +301,7 @@ def status():
 
 
 @emg_bp.get("/emg/latest")
+@require_user
 def latest():
     seconds = min(max(request.args.get("seconds", 5, type=float), 0.5), KEEP_SECONDS)
     with _lock:
@@ -336,6 +336,7 @@ def latest():
 
 
 @emg_bp.post("/emg/session")
+@require_user
 def start_session():
     global _session
     j = request.get_json(silent=True) or {}
@@ -357,6 +358,7 @@ def start_session():
 
 
 @emg_bp.get("/emg/session/<sid>")
+@require_user
 def session_state(sid):
     with _lock:
         if _session is None or _session.id != sid:
@@ -365,6 +367,7 @@ def session_state(sid):
 
 
 @emg_bp.delete("/emg/session/<sid>")
+@require_user
 def cancel_session(sid):
     global _session
     with _lock:

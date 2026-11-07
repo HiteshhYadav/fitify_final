@@ -16,7 +16,10 @@ class EmgApi {
   Future<EmgSensorStatus> status() async {
     try {
       final res = await http
-          .get(Uri.parse('$kAnalysisServer/emg/status'))
+          .get(
+            Uri.parse('$kAnalysisServer/emg/status'),
+            headers: await serverHeaders(),
+          )
           .timeout(_timeout);
       if (res.statusCode != 200) return EmgSensorStatus.offline;
       return EmgSensorStatus.fromJson(
@@ -32,7 +35,10 @@ class EmgApi {
   Future<List<double>> liveSignal({double seconds = 4}) async {
     try {
       final res = await http
-          .get(Uri.parse('$kAnalysisServer/emg/latest?seconds=$seconds'))
+          .get(
+            Uri.parse('$kAnalysisServer/emg/latest?seconds=$seconds'),
+            headers: await serverHeaders(),
+          )
           .timeout(_timeout);
       if (res.statusCode != 200) return const [];
       final env = (jsonDecode(res.body) as Map<String, dynamic>)['envelope'];
@@ -52,7 +58,10 @@ class EmgApi {
       final res = await http
           .post(
             Uri.parse('$kAnalysisServer/emg/session'),
-            headers: {'Content-Type': 'application/json'},
+            headers: {
+              'Content-Type': 'application/json',
+              ...await serverHeaders(),
+            },
             body: jsonEncode({
               'exercise': exercise.slug,
               'kind': exercise.kind.name,
@@ -72,7 +81,10 @@ class EmgApi {
   Future<EmgLiveState?> poll(String id) async {
     try {
       final res = await http
-          .get(Uri.parse('$kAnalysisServer/emg/session/$id'))
+          .get(
+            Uri.parse('$kAnalysisServer/emg/session/$id'),
+            headers: await serverHeaders(),
+          )
           .timeout(_timeout);
       if (res.statusCode == 404) {
         return const EmgLiveState(phase: EmgPhase.failed, failure: 'lost');
@@ -89,7 +101,10 @@ class EmgApi {
   Future<void> cancel(String id) async {
     try {
       await http
-          .delete(Uri.parse('$kAnalysisServer/emg/session/$id'))
+          .delete(
+            Uri.parse('$kAnalysisServer/emg/session/$id'),
+            headers: await serverHeaders(),
+          )
           .timeout(_timeout);
     } catch (_) {
       // Best effort: the server replaces it on the next start anyway.

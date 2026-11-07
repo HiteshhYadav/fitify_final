@@ -1,20 +1,31 @@
 """
-Fitify — local analysis server.
+Fitify analysis server.
 
-The Flutter app (running in the iOS simulator) can't spawn Python, so it POSTs the
-recorded clip here. This server runs the SAME pipeline as shadow_trainer.py
-(MediaPipe landmarks -> GRU exercise classifier -> form_metrics.analyze ->
-skeleton/rep-counter overlay) and returns the REAL result as JSON, plus a URL to
-the overlay video (skeleton + live rep counter + joint-angle HUD).
+The app can't run Python, so it uploads the clip here. This runs the SAME
+pipeline as shadow_trainer.py (MediaPipe landmarks -> GRU exercise classifier ->
+form_metrics.analyze -> skeleton/rep-counter overlay).
 
-Run (before demoing the app):
-    .venv312/bin/python scripts/analysis_server.py
-    # serves on http://0.0.0.0:8000  — reachable from the iOS simulator at 127.0.0.1
+An upload becomes a background job, so a slow clip never ties up a request. The
+score is ready as soon as the metrics are; the overlay video renders after it,
+because that is the slowest part and the user doesn't need it to see the result.
+
+Run:
+    .venv312/bin/python scripts/analysis_server.py     # 0.0.0.0:8000
+
+Environment (all optional):
+    FITIFY_PORT            port (8000)
+    FITIFY_MAX_ANALYSES    clips processed at once (2); each holds up to ~800 MB
+    FITIFY_REQUIRE_AUTH    1 = require a Firebase login (see server_auth.py)
+    FITIFY_DEVICE_KEY      require this X-Device-Key on /emg/ingest
+    FITIFY_OVERLAY_DAYS    delete overlay videos older than this (30)
+    GROQ_API_KEY           coach key (see coach_api.py)
 
 Endpoints:
     GET  /health              -> {"ok": true, "model": "..."}
-    POST /analyze  (video=@)  -> full analysis JSON (see _result_json)
-    GET  /video/<job_id>      -> the H.264 overlay .mp4
+    POST /analyze  (video=@)  -> 202 {"job_id": "..."}
+    GET  /analyze/<job_id>    -> {"status": queued|processing|done|failed, ...}
+    GET  /video/<job_id>      -> the H.264 overlay .mp4 (202 while rendering)
+    POST /coach/chat          -> AI coach reply (see coach_api.py)
     /emg/...                  -> EMG sensor stream (see emg_receiver.py)
 """
 import os
@@ -23,8 +34,13 @@ import json
 import math
 import uuid
 import time
+import queue
+import shutil
 import tempfile
+import threading
 import subprocess
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -32,12 +48,15 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, ROOT)
 
 import numpy as np
-from flask import Flask, request, jsonify, send_file, abort
+from flask import Flask, g, request, jsonify, send_file, abort
+from waitress import serve
 
 from extract_landmarks import ensure_model, make_landmarker
 from shadow_trainer import dense_extract, classify, render_overlay
 from models.form_metrics import analyze, EXERCISES
-from emg_receiver import emg_bp, enable_keep_alive
+from coach_api import coach_bp
+from emg_receiver import emg_bp
+from server_auth import auth_required, require_user
 
 ONNX = os.path.join(ROOT, "fitify_pose_gru.onnx")
 DATA_DIR = os.path.join(ROOT, "data")
@@ -45,17 +64,30 @@ MODEL_PATH = os.path.join(ROOT, "pose_landmarker_full.task")
 OUT_DIR = os.path.join(ROOT, "results", "server")
 os.makedirs(OUT_DIR, exist_ok=True)
 
+MAX_ANALYSES = max(1, int(os.environ.get("FITIFY_MAX_ANALYSES", "2")))
+MAX_UPLOAD_MB = 300
+MAX_FRAMES = 360
+OVERLAY_DAYS = float(os.environ.get("FITIFY_OVERLAY_DAYS", "30"))
+KEEP_JOBS = 200
+
 app = Flask(__name__)
-app.register_blueprint(emg_bp)   # the ESP32 EMG sensor streams to this same server
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+app.register_blueprint(emg_bp)     # the ESP32 EMG sensor streams to this same server
+app.register_blueprint(coach_bp)
 
 # ---- load the heavy models once, at startup ----
-print("loading id_to_label + pose landmarker ...", flush=True)
+print("loading id_to_label + pose landmarkers ...", flush=True)
 _ID_TO_LABEL = json.load(open(os.path.join(DATA_DIR, "id_to_label.json")))
-_LANDMARKER = make_landmarker(ensure_model(MODEL_PATH))
+# One landmarker per worker: a landmarker must not run two clips at once.
+_LANDMARKERS = queue.Queue()
+for _ in range(MAX_ANALYSES):
+    _LANDMARKERS.put(make_landmarker(ensure_model(MODEL_PATH)))
+_POOL = ThreadPoolExecutor(MAX_ANALYSES, thread_name_prefix="analysis")
 print("ready.", flush=True)
 
-# job_id -> overlay mp4 path
-_JOBS = {}
+# job_id -> {status, stage, progress, uid, result, overlay, overlay_path, reason}
+_JOBS = OrderedDict()
+_jobs_lock = threading.Lock()
 
 
 def _ffmpeg_exe():
@@ -239,6 +271,72 @@ def _result_json(res, conf, job_id):
     return out
 
 
+def _update(job_id, **fields):
+    with _jobs_lock:
+        job = _JOBS.get(job_id)
+        if job is not None:
+            job.update(fields)
+
+
+def _prune_overlays():
+    """Overlay videos pile up on disk; old reports then just show no video."""
+    cutoff = time.time() - OVERLAY_DAYS * 86400
+    for name in os.listdir(OUT_DIR):
+        path = os.path.join(OUT_DIR, name)
+        try:
+            if os.path.getmtime(path) < cutoff:
+                os.remove(path)
+        except OSError:
+            pass
+
+
+def _run_job(job_id, src_path, tmp_dir, exercise_override):
+    """Background worker: score first, then the overlay. Always removes the
+    upload, and always leaves the job in a final state."""
+    t0 = time.time()
+    try:
+        landmarker = _LANDMARKERS.get()
+        try:
+            _update(job_id, status="processing", stage="pose", progress=0.0)
+            arr, frames, fps = dense_extract(
+                src_path, landmarker, max_frames=MAX_FRAMES,
+                on_progress=lambda n, total: _update(job_id, progress=round(n / total, 2)))
+        finally:
+            _LANDMARKERS.put(landmarker)
+        if arr is None:
+            _update(job_id, status="failed", reason="unreadable")
+            return
+
+        _update(job_id, stage="scoring", progress=1.0)
+        if exercise_override and exercise_override in EXERCISES:
+            ex, conf = exercise_override, 1.0
+        else:
+            ex, conf = classify(arr, ONNX, _ID_TO_LABEL)
+        res = analyze(arr, ex, fps)
+        payload = _clean(_result_json(res, conf, job_id))
+        _update(job_id, status="done", stage="overlay", result=payload, overlay="rendering")
+        print(f"[{job_id}] {ex} ({conf:.0%}), score {payload['form_score']} "
+              f"in {time.time() - t0:.1f}s, rendering overlay ...", flush=True)
+
+        # The score is out; the video follows.
+        raw_mp4 = os.path.join(tmp_dir, f"{job_id}_raw.mp4")
+        final_mp4 = os.path.join(OUT_DIR, f"{job_id}.mp4")
+        try:
+            render_overlay(frames, arr, res, raw_mp4)
+            if _to_h264(raw_mp4, final_mp4) != final_mp4:
+                shutil.move(raw_mp4, final_mp4)   # tmp_dir is about to be deleted
+            _update(job_id, overlay="ready", overlay_path=final_mp4)
+        except Exception as e:
+            print(f"[{job_id}] overlay render failed: {e}", flush=True)
+            _update(job_id, overlay="failed")
+        print(f"[{job_id}] done in {time.time() - t0:.1f}s", flush=True)
+    except Exception as e:
+        print(f"[{job_id}] failed: {e}", flush=True)
+        _update(job_id, status="failed", reason="error", overlay="failed")
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 @app.get("/health")
 def health():
     return jsonify(ok=True, model=os.path.basename(ONNX),
@@ -246,6 +344,7 @@ def health():
 
 
 @app.post("/analyze")
+@require_user
 def analyze_endpoint():
     if "video" not in request.files:
         return jsonify(error="no video file (field name must be 'video')"), 400
@@ -256,56 +355,53 @@ def analyze_endpoint():
     tmp_dir = tempfile.mkdtemp(prefix="fitify_")
     src_path = os.path.join(tmp_dir, "clip.mp4")
     f.save(src_path)
-    t0 = time.time()
-    print(f"[{job_id}] received {os.path.getsize(src_path)//1024} KB, extracting ...", flush=True)
+    print(f"[{job_id}] received {os.path.getsize(src_path) // 1024} KB", flush=True)
 
-    arr, frames, fps = dense_extract(src_path, _LANDMARKER, max_frames=360)
-    if arr is None:
-        return jsonify(error="could not read video"), 422
+    with _jobs_lock:
+        _JOBS[job_id] = dict(status="queued", stage="queued", progress=0.0, uid=g.uid,
+                             result=None, overlay="pending", overlay_path=None, reason=None)
+        while len(_JOBS) > KEEP_JOBS:
+            _JOBS.popitem(last=False)
+    _prune_overlays()
+    _POOL.submit(_run_job, job_id, src_path, tmp_dir, exercise_override)
+    return jsonify(job_id=job_id, status="queued"), 202
 
-    if exercise_override and exercise_override in EXERCISES:
-        ex, conf = exercise_override, 1.0
-    else:
-        ex, conf = classify(arr, ONNX, _ID_TO_LABEL)
-    print(f"[{job_id}] {ex} ({conf:.0%}) in {time.time()-t0:.1f}s, analyzing ...", flush=True)
 
-    res = analyze(arr, ex, fps)
-
-    # overlay video (skeleton + rep counter + angle HUD)
-    raw_mp4 = os.path.join(tmp_dir, f"{job_id}_raw.mp4")
-    final_mp4 = os.path.join(OUT_DIR, f"{job_id}.mp4")
-    try:
-        render_overlay(frames, arr, res, raw_mp4)
-        _JOBS[job_id] = _to_h264(raw_mp4, final_mp4)
-    except Exception as e:
-        print(f"[{job_id}] overlay render failed: {e}", flush=True)
-        _JOBS[job_id] = None
-
-    payload = _result_json(res, conf, job_id)
-    if _JOBS[job_id] is None:
-        payload["overlay_url"] = None
-    print(f"[{job_id}] done in {time.time()-t0:.1f}s "
-          f"(score {payload['form_score']}, {payload.get('rep_count', payload.get('hold_seconds'))})", flush=True)
-    return jsonify(_clean(payload))
+@app.get("/analyze/<job_id>")
+@require_user
+def job_status(job_id):
+    with _jobs_lock:
+        job = dict(_JOBS.get(job_id) or {})
+    if not job or (auth_required() and job["uid"] != g.uid):
+        return jsonify(error="unknown job"), 404
+    return jsonify({k: job[k] for k in ("status", "stage", "progress", "result",
+                                        "overlay", "reason")})
 
 
 @app.get("/video/<job_id>")
 def video(job_id):
-    path = _JOBS.get(job_id)
+    # Not behind a login: the video player can't always send headers. The
+    # 12-character random id is what keeps it private.
+    with _jobs_lock:
+        job = dict(_JOBS.get(job_id) or {})
+    if job and job["overlay"] in ("pending", "rendering"):
+        return "", 202
+    path = job.get("overlay_path")
     if not path or not os.path.exists(path):
         # _JOBS is in-memory; after a server restart, fall back to the file on
         # disk so overlay videos in older reports keep playing.
         safe = "".join(c for c in job_id if c.isalnum())
-        candidate = os.path.join(OUT_DIR, f"{safe}.mp4")
-        if safe and os.path.exists(candidate):
-            path = candidate
-        else:
+        path = os.path.join(OUT_DIR, f"{safe}.mp4")
+        if not safe or not os.path.exists(path):
             abort(404)
     return send_file(path, mimetype="video/mp4", conditional=True)
 
 
 if __name__ == "__main__":
-    enable_keep_alive()   # the ESP32 reuses one connection for its EMG packets
     port = int(os.environ.get("FITIFY_PORT", "8000"))
-    print(f"Fitify analysis server on http://0.0.0.0:{port}  (iOS sim -> 127.0.0.1:{port})", flush=True)
-    app.run(host="0.0.0.0", port=port, threaded=True)
+    print(f"Fitify analysis server on http://0.0.0.0:{port}  "
+          f"(login required: {auth_required()})", flush=True)
+    # Waitress: production server, one process with many threads. One process
+    # matters: the EMG stream and sessions live in this process's memory.
+    serve(app, host="0.0.0.0", port=port, threads=16,
+          max_request_body_size=MAX_UPLOAD_MB * 1024 * 1024)

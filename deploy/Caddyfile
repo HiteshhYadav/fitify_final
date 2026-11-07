@@ -1,0 +1,4 @@
+# Caddy gets and renews the HTTPS certificate for this address by itself.
+{$FITIFY_DOMAIN} {
+	reverse_proxy server:8000
+}

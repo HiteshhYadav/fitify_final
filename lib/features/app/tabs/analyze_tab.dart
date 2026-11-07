@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
@@ -66,7 +67,7 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const _ProcessingDialog(),
+      builder: (_) => _ProcessingDialog(stage: provider.stage),
     );
     final report = await provider.submit(
       fileName: _fileName ?? 'clip.mp4',
@@ -93,8 +94,9 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
             ],
           ),
           content: Text(
-            'Could not reach the analysis server. Start it on your computer '
-            'and try again:\n\npython scripts/analysis_server.py',
+            provider.failure ??
+                'Could not reach the analysis server. Check your connection '
+                    'and try again.',
             style: AppTextStyles.body.copyWith(fontSize: 14),
           ),
           actions: [
@@ -561,7 +563,9 @@ class _HistoryRow extends StatelessWidget {
 }
 
 class _ProcessingDialog extends StatelessWidget {
-  const _ProcessingDialog();
+  const _ProcessingDialog({required this.stage});
+  final ValueListenable<String> stage;
+
   @override
   Widget build(BuildContext context) {
     return Dialog(
@@ -577,12 +581,15 @@ class _ProcessingDialog extends StatelessWidget {
                 height: 46,
                 child: CircularProgressIndicator(strokeWidth: 3)),
             const SizedBox(height: 20),
-            Text('Classifying exercise…', style: AppTextStyles.title),
+            Text('Analyzing your form', style: AppTextStyles.title),
             const SizedBox(height: 6),
-            Text('AI is detecting the exercise & analyzing your form',
-                textAlign: TextAlign.center,
-                style: AppTextStyles.caption
-                    .copyWith(color: AppColors.textTertiary)),
+            ValueListenableBuilder<String>(
+              valueListenable: stage,
+              builder: (_, text, _) => Text(text,
+                  textAlign: TextAlign.center,
+                  style: AppTextStyles.caption
+                      .copyWith(color: AppColors.textTertiary)),
+            ),
           ],
         ),
       ),

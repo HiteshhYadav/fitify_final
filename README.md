@@ -25,7 +25,7 @@ Nothing is mocked: when there is no data yet, the app shows an empty state.
 - **Discover dashboard.** Current streak, weekly completion, a Mon-to-Sun
   activity strip, recent analyses and recommendations ranked from the user's
   goals and preferences (gender is deliberately not used).
-- **AI coach.** Personalised answers through the Groq API when a key is set;
+- **AI coach.** Personalised answers through the Groq API, via the analysis server;
   an offline rule-based coach otherwise, so the feature never breaks.
 - **Polish.** Apple-style liquid-glass UI, light theme by default with an
   optional dark theme, metric and imperial units.
@@ -36,7 +36,6 @@ Nothing is mocked: when there is no data yet, the app shows an empty state.
 git clone https://github.com/VishardMehta/Fitify.git
 cd Fitify
 flutter pub get
-printf 'GROQ_API_KEY=\n' > assets/.env      # required file; key is optional
 flutter run -d chrome                        # or any device from `flutter devices`
 ```
 

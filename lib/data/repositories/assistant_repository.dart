@@ -1,11 +1,8 @@
 import '../models/chat_message.dart';
 
-/// Contract for the AI assistant. A real impl would call an LLM provider
-/// (e.g. Groq or OpenAI) with the conversation history; this mock
-/// returns canned, keyword-aware replies so the chat UI works offline.
-///
-/// To plug in a real model later, implement [reply] with an API client and
-/// swap the binding in main.dart — no UI changes required.
+/// Contract for the AI assistant. [ServerAssistantRepository] asks the coach
+/// on the analysis server; this mock returns canned, keyword-aware replies so
+/// the chat still answers when the server can't be reached.
 abstract class AssistantRepository {
   /// [context] is an optional personalization brief (profile + plan summary)
   /// that LLM-backed implementations weave into their system prompt. Offline

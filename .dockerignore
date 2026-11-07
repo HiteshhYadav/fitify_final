@@ -1,0 +1,16 @@
+# Allow-list: only what the server image needs ever reaches Docker, so secrets
+# (assets/.env, signing keys) and big folders can't end up in the image.
+*
+!requirements-server.txt
+!fitify_pose_gru.onnx
+!pose_landmarker_full.task
+!data/id_to_label.json
+!models/__init__.py
+!models/form_metrics.py
+!models/emg_signal.py
+!scripts/analysis_server.py
+!scripts/shadow_trainer.py
+!scripts/extract_landmarks.py
+!scripts/emg_receiver.py
+!scripts/coach_api.py
+!scripts/server_auth.py
