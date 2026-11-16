@@ -18,33 +18,59 @@ account either.
 
 ## Server size
 
-About 4 vCPU and 8 GB RAM, in a region close to the users. The server uses about
-650 MB when idle and runs on CPU, so no GPU is needed. Each clip being analysed
-uses a full core or more, which is why `FITIFY_MAX_ANALYSES` stays at 2 here.
-Extra clips wait in a queue.
+The demo runs on AWS EC2 in Mumbai (`ap-south-1`), on a free-plan
+`c7i-flex.large` (2 vCPU, 4 GB RAM) with 30 GB of gp3 disk and a 2 GB swap
+file. It runs on CPU, so no GPU is needed. The server uses about 350 MB when
+idle. Each clip being analysed uses a full core or more, so with 2 vCPU
+`FITIFY_MAX_ANALYSES` is 1 and extra clips wait in a queue. On a 4 vCPU
+machine, set it to 2.
 
-Open ports 80 and 443 in the provider's firewall. Port 8000 stays closed.
+Measured on this server: the sample clip (1.2 MB) uploads in about 1 s, the
+score is ready in about 17 s and the overlay video in about 20 s.
+
+Open ports 80 and 443 to everyone in the security group. Allow SSH (22) only
+from your own IP. Port 8000 stays closed.
 
 ## First deploy
 
-On a fresh Ubuntu server:
+The GitHub repo is private, so the server gets only the files it needs, copied
+from your laptop over SSH. No GitHub login is stored on the server.
+
+On the new Ubuntu 24.04 server:
 
 ```bash
-# 1. Install Docker
-curl -fsSL https://get.docker.com | sudo sh
+# 1. Swap (helps a 4 GB machine) and Docker from Ubuntu's own packages
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile
+sudo mkswap /swapfile && sudo swapon /swapfile
+echo "/swapfile none swap sw 0 0" | sudo tee -a /etc/fstab
+sudo apt-get update && sudo apt-get install -y docker.io docker-compose-v2
+sudo systemctl enable --now docker
+```
 
-# 2. Get the code
-git clone <repo-url> fitify
-cd fitify/deploy
+From the repo folder on your laptop (Git Bash), copy the server files:
 
-# 3. Fill in the settings
-cp .env.example .env
+```bash
+git archive --format=tar HEAD Dockerfile .dockerignore requirements-server.txt \
+  fitify_pose_gru.onnx pose_landmarker_full.task data/id_to_label.json \
+  models/__init__.py models/form_metrics.py models/emg_signal.py \
+  scripts/analysis_server.py scripts/shadow_trainer.py scripts/extract_landmarks.py \
+  scripts/emg_receiver.py scripts/coach_api.py scripts/server_auth.py deploy \
+  | ssh -i ~/.ssh/fitify-key.pem ubuntu@<server-ip> 'mkdir -p ~/fitify && tar -x -C ~/fitify'
+```
+
+Back on the server:
+
+```bash
+cd ~/fitify/deploy
+
+# 2. Fill in the settings (only you can read this file)
+cp .env.example .env && chmod 600 .env
 nano .env
 
-# 4. Start it (the first build takes a few minutes)
+# 3. Start it (the first build takes about 10 minutes on 2 vCPU)
 sudo docker compose up -d --build
 
-# 5. Check it
+# 4. Check it
 curl https://<your-address>/health
 ```
 
@@ -76,12 +102,17 @@ Google sign-in depends on this key's SHA-1 being in the Firebase console.
 
 ## Updating the server
 
+Commit the change, run the same `git archive ... | ssh ...` copy as above (it
+overwrites the old files and leaves `deploy/.env` alone), then on the server:
+
 ```bash
-cd fitify
-git pull
-cd deploy
+cd ~/fitify/deploy
 sudo docker compose up -d --build
 ```
+
+If SSH times out, your public IP has probably changed (a new Wi-Fi network,
+or a campus network that switches between several IPs). Add your current IP
+to the SSH rule in the EC2 security group.
 
 A restart cancels any clip being analysed, so avoid it during a demo. Overlay
 videos survive restarts because they live in a Docker volume. They are deleted
