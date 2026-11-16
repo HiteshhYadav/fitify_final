@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>html,body{margin:0}</style>
+<title>Fitify Promo Film</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: a 16:9 film stage (3:4 on phones) in Fitify's dark app palette, page chrome follows the viewer's theme. */
+:root {
+  --bg: #F4F5FA; --fg: #10131C; --muted: #4C5266; --line: #D9DEEA; --surface: #FFFFFF;
+  --accent: #2563FF; --on-accent: #FFFFFF;
+  /* Stage: one fixed look (the app's dark mode), same in both themes */
+  --s-bg: #0A0B0E; --s-panel: #15171C; --s-panel2: #1C1F26; --s-line: #272B34; --s-body: #2A2F3A;
+  --s-fg: #F3F5FA; --s-muted: #9AA2B2; --s-accent: #3B82FF; --s-on-accent: #FFFFFF;
+  --s-green: #1FB271; --s-orange: #F5872A; --s-red: #E5484D;
+  --f-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --f-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0A0B0E; --fg: #F3F5FA; --muted: #B2B9C8; --line: #272B34; --surface: #15171C;
+    --accent: #3B82FF; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0A0B0E; --fg: #F3F5FA; --muted: #B2B9C8; --line: #272B34; --surface: #15171C;
+  --accent: #3B82FF; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); }
+
+.wrap {
+  max-width: 1120px; margin: 0 auto; display: grid; gap: 18px;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.top { display: grid; gap: 6px; }
+.eyebrow { font: 600 12px/1 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0; }
+.top h1 { font: 700 clamp(26px, 4vw, 38px)/1.1 var(--f-display); letter-spacing: -.02em; margin: 0; text-wrap: balance; }
+.lede { color: var(--muted); margin: 0; max-width: 62ch; line-height: 1.5; font-size: 15px; }
+
+/* ---------- Stage ---------- */
+.film { container: film / inline-size; border-radius: 18px; overflow: hidden; background: var(--s-bg); }
+.stage {
+  container: stage / inline-size; --u: 1cqw;
+  position: relative; width: 100%; max-width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
+  color: var(--s-fg); font-family: var(--f-body);
+  background:
+    radial-gradient(55% 70% at 74% 46%, color-mix(in srgb, var(--s-accent) 17%, transparent), transparent 72%),
+    var(--s-bg);
+}
+.film:fullscreen { display: grid; place-items: center; border-radius: 0; }
+.film:fullscreen .stage { width: min(100vw, 177.78vh); }
+
+.scene {
+  position: absolute; inset: 0; display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+  gap: calc(var(--u) * 4); align-items: center;
+  padding: calc(var(--u) * 5) calc(var(--u) * 6) calc(var(--u) * 6);
+  opacity: 0; visibility: hidden; transition: opacity .5s ease, visibility .5s;
+}
+.scene.active { opacity: 1; visibility: visible; }
+.copy { min-width: 0; display: grid; gap: calc(var(--u) * 1.4); align-content: center; }
+.s-eyebrow { font: 600 max(10px, calc(var(--u) * 1.1))/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--s-accent); margin: 0; }
+.big { font: 700 calc(var(--u) * 4.2)/1.04 var(--f-display); letter-spacing: -.025em; margin: 0; text-wrap: balance; }
+.sub { font-size: max(12px, calc(var(--u) * 1.55)); line-height: 1.5; color: var(--s-muted); margin: 0; max-width: 32em; }
+.fine { font: 500 max(10px, calc(var(--u) * 1.05))/1.4 var(--f-mono); color: var(--s-muted); margin: 0; }
+.visual { position: relative; height: calc(var(--u) * 40); min-width: 0; }
+.panel { position: absolute; inset: 0; background: var(--s-panel); border: 1px solid var(--s-line); border-radius: calc(var(--u) * 1.6); overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; }
+.tag {
+  position: absolute; display: inline-flex; align-items: center; gap: .5em;
+  font: 500 max(10px, calc(var(--u) * 1.05))/1 var(--f-mono); color: var(--s-muted);
+  padding: .6em .9em; border-radius: 999px; border: 1px solid var(--s-line);
+  background: color-mix(in srgb, var(--s-bg) 72%, transparent);
+}
+.tag .live { width: .6em; height: .6em; border-radius: 50%; background: var(--s-accent); }
+
+.mark { display: flex; align-items: center; gap: .45em; font: 700 calc(var(--u) * 2.2)/1 var(--f-display); letter-spacing: -.02em; }
+.mark svg { width: 1.15em; height: 1.15em; flex: none; }
+.logo-line { fill: none; stroke: var(--s-accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.logo-dot { fill: var(--s-fg); }
+
+/* Plans */
+.plan { display: grid; grid-template-rows: auto 1fr auto; gap: calc(var(--u) * 1.3); padding: calc(var(--u) * 2); }
+.plan-head, .plan-foot { display: flex; justify-content: space-between; align-items: center; gap: 1em; font: 500 max(10px, calc(var(--u) * 1.1))/1 var(--f-mono); color: var(--s-muted); }
+.plan-head b { font: 600 max(12px, calc(var(--u) * 1.6))/1 var(--f-display); color: var(--s-fg); }
+.plan-foot { justify-content: flex-start; }
+.plan-foot::before { content: ""; width: .7em; height: .7em; border-radius: 50%; background: var(--s-green); }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: calc(var(--u) * .7); min-height: 0; }
+.cell {
+  position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;
+  padding: calc(var(--u) * .6); border-radius: calc(var(--u) * .7);
+  background: var(--s-panel2); border: 1px solid var(--s-line);
+  transition: background .4s, border-color .4s, box-shadow .4s;
+}
+.cell b { font: 600 max(10px, calc(var(--u) * 1.3))/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.cell span { font-size: max(8px, calc(var(--u) * 1)); color: var(--s-muted); white-space: nowrap; }
+.cell.rest { background: transparent; border-style: dashed; }
+.cell.today { border-color: var(--s-accent); background: color-mix(in srgb, var(--s-accent) 20%, var(--s-panel2)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--s-accent) 35%, transparent); }
+.tick { position: absolute; top: calc(var(--u) * .5); right: calc(var(--u) * .5); width: calc(var(--u) * 1.5); height: calc(var(--u) * 1.5); border-radius: 50%; background: var(--s-green); display: grid; place-items: center; }
+.tick svg { width: 70%; height: 70%; fill: none; stroke: var(--s-on-accent); stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Analysis */
+.clip { background: linear-gradient(180deg, var(--s-panel2), var(--s-panel)); }
+.clip .tag { top: calc(var(--u) * 1.4); left: calc(var(--u) * 1.4); }
+.upload {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 62%;
+  display: grid; gap: calc(var(--u) * 1); padding: calc(var(--u) * 1.6);
+  background: var(--s-panel); border: 1px solid var(--s-line); border-radius: calc(var(--u) * 1.2);
+}
+.upload-row { display: flex; justify-content: space-between; gap: 1em; font: 500 max(10px, calc(var(--u) * 1.15))/1 var(--f-mono); }
+.upload-row span:last-child { color: var(--s-muted); }
+.bar { height: calc(var(--u) * .5); min-height: 3px; border-radius: 999px; background: var(--s-line); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--s-accent); }
+.scan { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--s-accent); box-shadow: 0 0 14px 2px var(--s-accent); opacity: 0; }
+.ring { position: absolute; right: calc(var(--u) * 1.6); bottom: calc(var(--u) * 1.6); width: calc(var(--u) * 11); height: calc(var(--u) * 11); }
+.ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring .track { fill: none; stroke: var(--s-line); stroke-width: 8; }
+.ring .arc { fill: none; stroke: var(--s-accent); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
+.ring-num { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: color-mix(in srgb, var(--s-bg) 55%, transparent); border-radius: 50%; }
+.ring-num b { font: 700 calc(var(--u) * 3)/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.ring-num span { font: 500 max(9px, calc(var(--u) * .95))/1.3 var(--f-mono); color: var(--s-muted); }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--u) * 1.6); margin: calc(var(--u) * .4) 0 0; }
+.stats div { border-top: 1px solid var(--s-line); padding-top: calc(var(--u) * 1); min-width: 0; }
+.stats dt { font: 500 max(10px, calc(var(--u) * 1))/1.2 var(--f-mono); color: var(--s-muted); text-transform: uppercase; letter-spacing: .06em; }
+.stats dd { margin: calc(var(--u) * .6) 0 0; font: 600 calc(var(--u) * 2.3)/1.05 var(--f-display); font-variant-numeric: tabular-nums; }
+.stats dd small { font-size: .5em; color: var(--s-muted); font-weight: 500; }
+.stats .accent { color: var(--s-accent); }
+
+/* Coach */
+.chat { display: grid; grid-template-rows: auto 1fr; }
+.chat-head { display: flex; justify-content: space-between; align-items: center; gap: 1em; padding: calc(var(--u) * 1.4) calc(var(--u) * 1.8); border-bottom: 1px solid var(--s-line); font: 600 max(12px, calc(var(--u) * 1.6))/1 var(--f-display); }
+.chat-head span { font: 500 max(10px, calc(var(--u) * 1))/1 var(--f-mono); color: var(--s-muted); }
+.msgs { display: flex; flex-direction: column; justify-content: flex-end; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 2); min-height: 0; }
+.msg { max-width: 84%; padding: calc(var(--u) * 1.1) calc(var(--u) * 1.5); border-radius: calc(var(--u) * 1.6); font-size: max(12px, calc(var(--u) * 1.45)); line-height: 1.45; }
+.me { align-self: flex-end; background: var(--s-accent); color: var(--s-on-accent); border-bottom-right-radius: calc(var(--u) * .4); }
+.slot { display: grid; }
+.slot > * { grid-area: 1 / 1; }
+.bot { justify-self: start; background: var(--s-panel2); border: 1px solid var(--s-line); border-bottom-left-radius: calc(var(--u) * .4); }
+.ghost { color: transparent; }
+.typing { justify-self: start; align-self: start; display: flex; gap: calc(var(--u) * .5); padding: calc(var(--u) * 1.3) calc(var(--u) * 1.5); background: var(--s-panel2); border: 1px solid var(--s-line); border-radius: calc(var(--u) * 1.6); opacity: 0; }
+.typing i { display: block; width: calc(var(--u) * .7); height: calc(var(--u) * .7); min-width: 5px; min-height: 5px; border-radius: 50%; background: var(--s-muted); }
+.ctx { display: flex; flex-wrap: wrap; gap: calc(var(--u) * .6); align-items: center; }
+.ctx span { font: 500 max(9px, calc(var(--u) * 1))/1 var(--f-mono); color: var(--s-muted); border: 1px dashed var(--s-line); border-radius: 999px; padding: .55em .9em; }
+.ctx .ctx-label { border: 0; padding-left: 0; }
+
+/* Muscle signals */
+.emg { display: grid; grid-template-rows: auto auto 1fr auto; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.8); }
+.emg-head { display: flex; justify-content: space-between; align-items: center; gap: 1em; }
+.status { display: inline-flex; align-items: center; gap: .6em; font: 600 max(10px, calc(var(--u) * 1.1))/1 var(--f-mono); padding: .6em 1em; border-radius: 999px; background: color-mix(in srgb, currentColor 14%, transparent); }
+.status::before { content: ""; width: .65em; height: .65em; border-radius: 50%; background: currentColor; }
+.status.cal { color: var(--s-orange); }
+.status.rec { color: var(--s-red); }
+.status.ok { color: var(--s-green); }
+.emg-time { font: 600 calc(var(--u) * 2.4)/1 var(--f-display); font-variant-numeric: tabular-nums; }
+.calib i { background: var(--s-orange); }
+.wave { position: relative; min-height: 0; border: 1px solid var(--s-line); border-radius: calc(var(--u) * 1); background: var(--s-bg); overflow: hidden; }
+.wave canvas { position: absolute; inset: 0; }
+.wave .tag { top: calc(var(--u) * 1); right: calc(var(--u) * 1); }
+.emg-foot { display: flex; justify-content: space-between; align-items: center; gap: 1em; flex-wrap: wrap; }
+.presets { display: flex; gap: calc(var(--u) * .6); }
+.presets span { font: 500 max(10px, calc(var(--u) * 1.05))/1 var(--f-mono); border: 1px solid var(--s-line); border-radius: 999px; padding: .55em .9em; color: var(--s-muted); }
+.presets .on { background: var(--s-accent); border-color: var(--s-accent); color: var(--s-on-accent); }
+.legend { display: flex; gap: 1.2em; font: 500 max(10px, calc(var(--u) * 1.05))/1 var(--f-mono); color: var(--s-muted); }
+.legend span { display: inline-flex; align-items: center; gap: .5em; }
+.legend span::before { content: ""; width: 1.4em; height: 2px; background: var(--s-accent); }
+.legend span.env::before { height: 3px; background: var(--s-green); }
+
+/* Outro */
+.s-outro { grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; text-align: center; gap: calc(var(--u) * 2); }
+.mark.xl { font-size: calc(var(--u) * 6); }
+.pillars { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--u) * 1.4); width: min(100%, calc(var(--u) * 88)); }
+.pillars li { display: grid; gap: calc(var(--u) * .5); align-content: start; text-align: left; padding: calc(var(--u) * 1.5); background: var(--s-panel); border: 1px solid var(--s-line); border-radius: calc(var(--u) * 1.2); min-width: 0; }
+.pillars b { font: 600 calc(var(--u) * 1.7)/1.1 var(--f-display); }
+.pillars span { font-size: max(11px, calc(var(--u) * 1.25)); line-height: 1.4; color: var(--s-muted); }
+.tech { font: 500 max(10px, calc(var(--u) * 1.15))/1.6 var(--f-mono); color: var(--s-muted); margin: 0; }
+
+.progress { position: absolute; left: 0; right: 0; bottom: 0; height: max(3px, calc(var(--u) * .3)); background: color-mix(in srgb, var(--s-fg) 8%, transparent); }
+.progress i { display: block; height: 100%; width: 0; background: var(--s-accent); }
+
+/* Phones: taller 3:4 stage, stacked scenes */
+@container film (max-width: 640px) {
+  .stage { aspect-ratio: 3 / 4; --u: 1.9cqw; }
+  .scene { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; gap: calc(var(--u) * 2.4); padding: calc(var(--u) * 4.5); }
+  .big { font-size: calc(var(--u) * 3.6); }
+  .visual { height: calc(var(--u) * 28); }
+  .pillars { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mark.xl { font-size: calc(var(--u) * 5); }
+}
+
+/* ---------- Controls ---------- */
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.controls button {
+  font: 500 14px/1 var(--f-body); padding: 9px 15px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+.controls button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.controls button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+.spacer { flex: 1 1 0; }
+.note { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.55; max-width: 72ch; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene, .cell { transition: none; }
+}
+</style>
+
+<main class="wrap">
+  <header class="top">
+    <p class="eyebrow">Capstone demo</p>
+    <h1>Fitify promo film</h1>
+    <p class="lede">A 40 second loop of what Fitify does. Press Full screen and screen-record it for the presentation, or pick a scene to talk over it.</p>
+  </header>
+
+  <section class="film" id="film" aria-label="Fitify promo film">
+    <div class="stage">
+
+      <!-- Intro -->
+      <div class="scene s-intro">
+        <div class="copy">
+          <div class="mark">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path class="logo-line" d="M4.5 19.5 L10.5 11.5 L19.5 5"/><circle class="logo-dot" cx="4.5" cy="19.5" r="2.4"/><circle class="logo-dot" cx="10.5" cy="11.5" r="2.4"/><circle class="logo-dot" cx="19.5" cy="5" r="2.4"/></svg>
+            Fitify
+          </div>
+          <h2 class="big" data-at="0.15">An AI trainer that watches your form.</h2>
+          <p class="sub" data-at="0.45">Build a plan, film a set, get a score, and ask a coach who knows your progress.</p>
+        </div>
+        <div class="visual">
+          <canvas id="cv-squat" aria-label="Animated skeleton doing a squat"></canvas>
+          <span class="tag" style="left:0; bottom:0" data-at="0.8"><span class="live"></span>33 body landmarks per frame</span>
+        </div>
+      </div>
+
+      <!-- Plans -->
+      <div class="scene">
+        <div class="copy">
+          <p class="s-eyebrow" data-at="0">Plans</p>
+          <h2 class="big" data-at="0.1">13 questions in. A 28-day plan out.</h2>
+          <p class="sub" data-at="0.35">A rule engine on your phone builds the program offline, then tracks every session you finish.</p>
+        </div>
+        <div class="visual">
+          <div class="panel plan">
+            <div class="plan-head"><b>Your program</b><span>Example plan · Week 2 of 4</span></div>
+            <div class="grid" id="plan-grid"></div>
+            <div class="plan-foot" data-at="4.2">6 sessions done · Day 9 is today</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Analysis -->
+      <div class="scene">
+        <div class="copy">
+          <p class="s-eyebrow" data-at="0">Analysis</p>
+          <h2 class="big" data-at="0.1">Film a set. Get a form score.</h2>
+          <p class="sub" data-at="0.35">MediaPipe tracks your joints, a Bi-GRU model names the exercise, and every rep is checked.</p>
+          <dl class="stats">
+            <div data-at="3.0"><dt>Exercise</dt><dd>Hammer curl</dd></div>
+            <div data-at="2.2"><dt>Reps</dt><dd id="a-reps">0</dd></div>
+            <div data-at="7.4"><dt>Form score</dt><dd class="accent"><span id="a-score">0</span><small> /100</small></dd></div>
+          </dl>
+          <p class="fine" data-at="7.9">Real result: a sample clip sent through the Fitify server.</p>
+        </div>
+        <div class="visual">
+          <div class="panel clip">
+            <canvas id="cv-curl" aria-label="Skeleton overlay tracking a hammer curl"></canvas>
+            <div class="scan" id="scan"></div>
+            <span class="tag"><span class="live"></span><span id="a-chip">Uploading</span></span>
+            <div class="upload" id="upload">
+              <div class="upload-row"><span>sample.mp4</span><span>1.2 MB</span></div>
+              <div class="bar"><i id="upload-bar"></i></div>
+            </div>
+            <div class="ring" data-at="7.4">
+              <svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="42"/><circle class="arc" id="ring-arc" cx="50" cy="50" r="42" pathLength="100"/></svg>
+              <div class="ring-num"><b id="ring-num">0</b><span>form</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Coach -->
+      <div class="scene">
+        <div class="copy">
+          <p class="s-eyebrow" data-at="0">Coach</p>
+          <h2 class="big" data-at="0.1">A coach that knows your plan.</h2>
+          <p class="sub" data-at="0.35">Replies use your profile and progress. If the server is offline, a built-in coach still answers.</p>
+        </div>
+        <div class="visual">
+          <div class="panel chat">
+            <div class="chat-head">Coach<span>Example chat</span></div>
+            <div class="msgs">
+              <div class="msg me" data-at="0.5">My legs are still sore from yesterday. Should I skip today?</div>
+              <div class="slot">
+                <div class="typing" id="typing" aria-hidden="true"><i></i><i></i><i></i></div>
+                <div class="msg bot" data-at="2.3"><span id="bot-typed"></span><span class="ghost" id="bot-rest"></span></div>
+              </div>
+              <div class="ctx" data-at="5.0"><span class="ctx-label">Context used</span><span>Day 9 · Upper body</span><span>Goal: build muscle</span><span>6 sessions done</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Muscle signals -->
+      <div class="scene">
+        <div class="copy">
+          <p class="s-eyebrow" data-at="0">Muscle signals</p>
+          <h2 class="big" data-at="0.1">See which muscle does the work.</h2>
+          <p class="sub" data-at="0.35">An ESP32 EMG sensor sends 2,000 readings a second over Wi-Fi. Calibrate, record 30, 60 or 90 seconds, and get a report.</p>
+          <p class="fine" data-at="0.6">8 exercises supported</p>
+        </div>
+        <div class="visual">
+          <div class="panel emg">
+            <div class="emg-head"><span class="status cal" id="e-status">Calibrating</span><span class="emg-time" id="e-time">5 s</span></div>
+            <div class="bar calib"><i id="e-cal"></i></div>
+            <div class="wave">
+              <canvas id="cv-emg" aria-label="Muscle signal waveform"></canvas>
+              <span class="tag">Biceps · illustration</span>
+            </div>
+            <div class="emg-foot">
+              <div class="presets"><span class="on">30 s</span><span>60 s</span><span>90 s</span></div>
+              <div class="legend"><span>Raw</span><span class="env">Activation</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Outro -->
+      <div class="scene s-outro">
+        <div class="mark xl">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path class="logo-line" d="M4.5 19.5 L10.5 11.5 L19.5 5"/><circle class="logo-dot" cx="4.5" cy="19.5" r="2.4"/><circle class="logo-dot" cx="10.5" cy="11.5" r="2.4"/><circle class="logo-dot" cx="19.5" cy="5" r="2.4"/></svg>
+          Fitify
+        </div>
+        <p class="sub" data-at="0.3">Your AI form coach, on your phone.</p>
+        <ul class="pillars">
+          <li data-at="0.6"><b>Plans</b><span>A 28-day program from your answers</span></li>
+          <li data-at="0.75"><b>Analysis</b><span>A form score for every clip</span></li>
+          <li data-at="0.9"><b>Coach</b><span>Advice that knows your progress</span></li>
+          <li data-at="1.05"><b>Muscle signals</b><span>Timed EMG sessions</span></li>
+        </ul>
+        <p class="tech" data-at="1.6">Flutter · Firebase · MediaPipe · Bi-GRU (ONNX) · Groq · ESP32</p>
+        <p class="fine" data-at="2.0">Capstone project</p>
+      </div>
+
+      <div class="progress"><i id="progress"></i></div>
+    </div>
+  </section>
+
+  <div class="controls">
+    <button type="button" class="primary" id="btn-play" aria-pressed="false">Pause</button>
+    <button type="button" id="btn-restart">Restart</button>
+    <div class="chips" id="chips" role="tablist" aria-label="Scenes"></div>
+    <span class="spacer"></span>
+    <button type="button" id="btn-fs">Full screen</button>
+  </div>
+  <p class="note">The exercise, rep count and form score in the Analysis scene are the real output for a sample clip. The plan, the chat and the muscle signal are examples drawn to show how those screens work.</p>
+</main>
+
+<script>
+(function () {
+  var reduce = false;
+  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+
+  var css = getComputedStyle(document.documentElement);
+  function tok(n) { return css.getPropertyValue(n).trim(); }
+  var K = { accent: tok('--s-accent'), fg: tok('--s-fg'), body: tok('--s-body'), line: tok('--s-line'), muted: tok('--s-muted'), green: tok('--s-green') };
+
+  var names = ['Intro', 'Plans', 'Analysis', 'Coach', 'Muscle', 'Outro'];
+  var durs = [5, 6.5, 9, 7, 7.5, 5];
+  var starts = []; var total = 0;
+  durs.forEach(function (d) { starts.push(total); total += d; });
+
+  var sceneEls = Array.prototype.slice.call(document.querySelectorAll('.scene'));
+  var atEls = sceneEls.map(function (s) { return Array.prototype.slice.call(s.querySelectorAll('[data-at]')); });
+
+  function $(id) { return document.getElementById(id); }
+  function clamp(x) { return Math.max(0, Math.min(1, x)); }
+  function ease(t, a, d) { var x = clamp((t - a) / d); return 1 - Math.pow(1 - x, 3); }
+  function rise(el, p) { el.style.opacity = p; el.style.transform = p >= 1 ? '' : 'translateY(' + ((1 - p) * 0.9).toFixed(3) + 'em)'; }
+
+  /* ---------- Plan grid ---------- */
+  var pattern = ['Lower', 'Upper', 'Rest', 'Full', 'Cardio', 'Lower', 'Rest'];
+  var grid = $('plan-grid'); var cells = []; var ticks = []; var todayCell = null;
+  for (var d = 1; d <= 28; d++) {
+    var type = pattern[(d - 1) % 7];
+    var c = document.createElement('div');
+    c.className = 'cell' + (type === 'Rest' ? ' rest' : '');
+    c.innerHTML = '<b>' + d + '</b><span>' + type + '</span>';
+    if (d < 9 && type !== 'Rest') {
+      var tk = document.createElement('span');
+      tk.className = 'tick';
+      tk.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5 L10 17 L19 7.5"/></svg>';
+      c.appendChild(tk); ticks.push(tk);
+    }
+    if (d === 9) todayCell = c;
+    grid.appendChild(c); cells.push(c);
+  }
+
+  /* ---------- Canvas helpers ---------- */
+  function prep(cv) {
+    var r = cv.getBoundingClientRect();
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    var w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, r.width, r.height);
+    return { ctx: ctx, w: r.width, h: r.height };
+  }
+  function seg(ctx, P, a, b) { var p = P(a), q = P(b); ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }
+  var BONES = [['neck', 'hip'], ['hip', 'knee'], ['knee', 'ankle'], ['ankle', 'toe'], ['neck', 'elbow'], ['elbow', 'wrist']];
+  var JOINTS = ['head', 'neck', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'toe'];
+
+  function drawBody(ctx, P, S, J, alpha) {
+    ctx.save();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = K.body; ctx.lineWidth = S * 0.11;
+    BONES.forEach(function (b) { seg(ctx, P, J[b[0]], J[b[1]]); });
+    seg(ctx, P, J.neck, J.head);
+    var h = P(J.head); ctx.fillStyle = K.body;
+    ctx.beginPath(); ctx.arc(h[0], h[1], S * 0.105, 0, Math.PI * 2); ctx.fill();
+    if (J.bell) {
+      var th = J.bell, px = Math.cos(th), py = Math.sin(th);
+      var a = [J.wrist[0] - 0.085 * px, J.wrist[1] - 0.085 * py], b = [J.wrist[0] + 0.085 * px, J.wrist[1] + 0.085 * py];
+      ctx.strokeStyle = K.muted; ctx.lineWidth = S * 0.03; seg(ctx, P, a, b);
+      ctx.fillStyle = K.muted;
+      [a, b].forEach(function (e) { var q = P(e); ctx.beginPath(); ctx.arc(q[0], q[1], S * 0.042, 0, Math.PI * 2); ctx.fill(); });
+    }
+    ctx.restore();
+    if (alpha <= 0) return;
+    ctx.save();
+    ctx.globalAlpha = alpha; ctx.lineCap = 'round';
+    ctx.strokeStyle = K.accent; ctx.lineWidth = Math.max(2, S * 0.016);
+    ctx.shadowColor = K.accent; ctx.shadowBlur = S * 0.05;
+    BONES.forEach(function (b) { seg(ctx, P, J[b[0]], J[b[1]]); });
+    seg(ctx, P, J.neck, J.head);
+    ctx.shadowBlur = 0; ctx.fillStyle = K.fg;
+    JOINTS.forEach(function (k) { var q = P(J[k]); ctx.beginPath(); ctx.arc(q[0], q[1], Math.max(2.5, S * 0.022), 0, Math.PI * 2); ctx.fill(); });
+    ctx.restore();
+  }
+
+  function angleMark(ctx, P, S, A, B, C, name, alpha) {
+    if (alpha <= 0) return;
+    var a = P(A), b = P(B), c = P(C);
+    var v1 = [a[0] - b[0], a[1] - b[1]], v2 = [c[0] - b[0], c[1] - b[1]];
+    var cos = (v1[0] * v2[0] + v1[1] * v2[1]) / (Math.hypot(v1[0], v1[1]) * Math.hypot(v2[0], v2[1]) || 1);
+    var deg = Math.round(Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI);
+    var a1 = Math.atan2(v1[1], v1[0]), a2 = Math.atan2(v2[1], v2[0]);
+    var dd = a2 - a1; while (dd > Math.PI) dd -= 2 * Math.PI; while (dd <= -Math.PI) dd += 2 * Math.PI;
+    ctx.save(); ctx.globalAlpha = alpha;
+    ctx.strokeStyle = K.green; ctx.lineWidth = Math.max(1.5, S * 0.012);
+    ctx.beginPath(); ctx.arc(b[0], b[1], S * 0.12, a1, a1 + dd, dd < 0); ctx.stroke();
+    var fs = Math.max(11, S * 0.075);
+    ctx.font = '600 ' + fs + 'px "JetBrains Mono", ui-monospace, monospace';
+    ctx.fillStyle = K.fg; ctx.textBaseline = 'middle';
+    ctx.fillText(name + ' ' + deg + '°', b[0] + S * 0.17, b[1] - S * 0.02);
+    ctx.restore();
+  }
+
+  function squatPose(d) {
+    var a1 = d * 0.6, a2 = d * 1.45, a3 = d * 0.7, b = d * 1.35, x0 = 0.03;
+    var ankle = [x0, 0], toe = [x0 + 0.2, 0];
+    var knee = [ankle[0] + 0.45 * Math.sin(a1), 0.45 * Math.cos(a1)];
+    var hip = [knee[0] - 0.45 * Math.sin(a2), knee[1] + 0.45 * Math.cos(a2)];
+    var neck = [hip[0] + 0.55 * Math.sin(a3), hip[1] + 0.55 * Math.cos(a3)];
+    var head = [neck[0] + 0.17 * Math.sin(a3) + 0.03, neck[1] + 0.17 * Math.cos(a3)];
+    var elbow = [neck[0] + 0.3 * Math.sin(b), neck[1] - 0.3 * Math.cos(b)];
+    var wrist = [elbow[0] + 0.27 * Math.sin(b), elbow[1] - 0.27 * Math.cos(b)];
+    return { ankle: ankle, toe: toe, knee: knee, hip: hip, neck: neck, head: head, elbow: elbow, wrist: wrist };
+  }
+  function curlPose(c) {
+    var th = c * 2.35, elbow = [0.03, 1.16];
+    return {
+      ankle: [0, 0], toe: [0.2, 0], knee: [0, 0.45], hip: [0, 0.9], neck: [0, 1.45], head: [0.03, 1.62],
+      elbow: elbow, wrist: [elbow[0] + 0.27 * Math.sin(th), elbow[1] - 0.27 * Math.cos(th)], bell: th
+    };
+  }
+
+  var cvSquat = $('cv-squat'), cvCurl = $('cv-curl'), cvEmg = $('cv-emg');
+  function staticView() { return reduce && !playing; }
+
+  /* ---------- Scene updaters ---------- */
+  function intro(t) {
+    var g = prep(cvSquat), ctx = g.ctx, w = g.w, h = g.h;
+    var d = staticView() ? 0.75 : (1 - Math.cos(2 * Math.PI * t / 2.4)) / 2;
+    var S = Math.min(h * 0.74 / 1.75, w * 0.42), gy = h * 0.88, cx = w * 0.5;
+    function P(p) { return [cx + p[0] * S, gy - p[1] * S]; }
+    ctx.strokeStyle = K.line; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx - 0.7 * S, gy + S * 0.02); ctx.lineTo(cx + 0.7 * S, gy + S * 0.02); ctx.stroke();
+    var J = squatPose(d);
+    drawBody(ctx, P, S, J, 1);
+    angleMark(ctx, P, S, J.hip, J.knee, J.ankle, 'Knee', 1);
+  }
+
+  function plan(t) {
+    cells.forEach(function (c, i) { rise(c, ease(t, 0.4 + i * 0.05, 0.4)); });
+    ticks.forEach(function (k, j) { var p = ease(t, 2.6 + j * 0.15, 0.3); k.style.opacity = p; k.style.transform = 'scale(' + (0.6 + 0.4 * p) + ')'; });
+    todayCell.classList.toggle('today', t > 3.8);
+  }
+
+  var aReps = $('a-reps'), aScore = $('a-score'), ringNum = $('ring-num'), ringArc = $('ring-arc'),
+      aChip = $('a-chip'), upload = $('upload'), uploadBar = $('upload-bar'), scan = $('scan');
+  function analysis(t) {
+    upload.style.opacity = 1 - ease(t, 1.15, 0.35);
+    uploadBar.style.width = (clamp((t - 0.2) / 0.9) * 100) + '%';
+    var s = clamp((t - 1.2) / 1.0);
+    scan.style.opacity = (t > 1.2 && t < 2.3) ? 1 : 0;
+    scan.style.top = (s * 100) + '%';
+    aChip.textContent = t < 1.2 ? 'Uploading' : t < 2.2 ? 'Finding your joints' : t < 3.0 ? 'Naming the exercise' : 'Hammer curl';
+    var reps = t < 2.2 ? 0 : Math.min(6, Math.floor(t - 2.2 + 0.5));
+    aReps.textContent = reps;
+    var sc = Math.round(66 * ease(t, 7.4, 1.1));
+    aScore.textContent = sc; ringNum.textContent = sc;
+    ringArc.style.strokeDashoffset = 100 - sc;
+
+    var g = prep(cvCurl), ctx = g.ctx, w = g.w, h = g.h;
+    var c = (t > 2.2 && t < 8.2) ? (1 - Math.cos(2 * Math.PI * (t - 2.2))) / 2 : 0;
+    var S = Math.min(h * 0.78 / 1.75, w * 0.5), gy = h * 0.9, cx = w * 0.42;
+    function P(p) { return [cx + p[0] * S, gy - p[1] * S]; }
+    var J = curlPose(c), alpha = ease(t, 1.5, 0.7);
+    drawBody(ctx, P, S, J, alpha);
+    angleMark(ctx, P, S, J.neck, J.elbow, J.wrist, 'Elbow', alpha);
+  }
+
+  var typing = $('typing'), botTyped = $('bot-typed'), botRest = $('bot-rest');
+  var dots = Array.prototype.slice.call(typing.children);
+  var reply = 'No need to skip. Today is Day 9, upper body, so your legs get their rest anyway. A 10 minute easy walk after will help the soreness.';
+  function coach(t) {
+    typing.style.opacity = (t > 1.1 && t < 2.35) ? 1 : 0;
+    dots.forEach(function (dEl, k) { dEl.style.transform = 'translateY(' + (Math.sin(t * 9 - k * 0.9) * 2.5).toFixed(2) + 'px)'; });
+    var n = Math.floor(clamp((t - 2.4) / 2.2) * reply.length);
+    botTyped.textContent = reply.slice(0, n);
+    botRest.textContent = reply.slice(n);
+  }
+
+  var eStatus = $('e-status'), eTime = $('e-time'), eCal = $('e-cal');
+  function nz(k) { var x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return (x - Math.floor(x)) * 2 - 1; }
+  function env(u) {
+    if (u > 2.6 && u < 7.0) {
+      var ph = ((u - 2.6) / 1.1) % 1;
+      var burst = ph < 0.6 ? Math.pow(Math.sin(Math.PI * ph / 0.6), 2) : 0;
+      return 0.1 + 0.85 * burst;
+    }
+    return 0.08;
+  }
+  function muscle(t) {
+    var cal = clamp((t - 0.6) / 2.0), rec = clamp((t - 2.6) / 4.4);
+    eCal.style.width = (cal * 100) + '%';
+    var state = t < 2.6 ? 'cal' : t < 7.0 ? 'rec' : 'ok';
+    eStatus.className = 'status ' + state;
+    eStatus.textContent = state === 'cal' ? 'Calibrating' : state === 'rec' ? 'Recording' : 'Report ready';
+    eTime.textContent = state === 'cal' ? Math.ceil(5 * (1 - cal)) + ' s' : '0:' + String(Math.round(30 * rec)).padStart(2, '0');
+
+    var g = prep(cvEmg), ctx = g.ctx, w = g.w, h = g.h;
+    var mid = h * 0.58, amp = h * 0.42, win = 3, rate = 400;
+    ctx.strokeStyle = K.line; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, mid); ctx.lineTo(w, mid); ctx.stroke();
+    var u0 = t - win;
+    ctx.save(); ctx.strokeStyle = K.accent; ctx.lineWidth = 1.2; ctx.globalAlpha = 0.85; ctx.beginPath();
+    var first = true;
+    for (var k = Math.ceil(Math.max(0, u0) * rate); k <= Math.floor(t * rate); k++) {
+      var u = k / rate, x = (u - u0) / win * w, y = mid - env(u) * nz(k) * amp;
+      if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke(); ctx.restore();
+    ctx.save(); ctx.strokeStyle = K.green; ctx.lineWidth = 2.5; ctx.lineJoin = 'round'; ctx.beginPath(); first = true;
+    for (var j = 0; j <= 240; j++) {
+      var uu = u0 + win * j / 240; if (uu < 0) continue;
+      var xx = j / 240 * w, yy = mid - env(uu) * amp;
+      if (first) { ctx.moveTo(xx, yy); first = false; } else ctx.lineTo(xx, yy);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+
+  function outro() {}
+  var updaters = [intro, plan, analysis, coach, muscle, outro];
+
+  /* ---------- Playback ---------- */
+  var T = 0, playing = !reduce, last = null, cur = -1;
+  var bar = $('progress'), btnPlay = $('btn-play'), chipsEl = $('chips');
+  var chips = names.map(function (n, i) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = n;
+    b.addEventListener('click', function () { T = starts[i] + 0.001; render(); });
+    chipsEl.appendChild(b); return b;
+  });
+
+  function sceneAt(x) { for (var i = 0; i < durs.length; i++) if (x < starts[i] + durs[i]) return i; return durs.length - 1; }
+  function setActive(i) {
+    if (i === cur) return;
+    sceneEls.forEach(function (s, k) { s.classList.toggle('active', k === i); });
+    chips.forEach(function (c, k) { c.setAttribute('aria-selected', String(k === i)); });
+    cur = i;
+  }
+  function syncButton() { btnPlay.textContent = playing ? 'Pause' : 'Play'; btnPlay.setAttribute('aria-pressed', String(!playing)); }
+
+  function render() {
+    var i = sceneAt(T); setActive(i);
+    var t = staticView() ? durs[i] - 0.001 : T - starts[i];
+    atEls[i].forEach(function (el) { rise(el, ease(t, parseFloat(el.dataset.at), 0.6)); });
+    updaters[i](t);
+    bar.style.width = (T / total * 100) + '%';
+  }
+  function frame(ts) {
+    if (last === null) last = ts;
+    var dt = Math.min(0.1, (ts - last) / 1000); last = ts;
+    if (playing) { T += dt; if (T >= total) T -= total; }
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  btnPlay.addEventListener('click', function () { playing = !playing; syncButton(); });
+  $('btn-restart').addEventListener('click', function () { T = 0; playing = true; syncButton(); });
+  var film = $('film'), btnFs = $('btn-fs');
+  if (!document.fullscreenEnabled || !film.requestFullscreen) btnFs.hidden = true;
+  btnFs.addEventListener('click', function () {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else { var p = film.requestFullscreen(); if (p && p.catch) p.catch(function () {}); }
+    } catch (e) {}
+  });
+  document.addEventListener('fullscreenchange', function () { btnFs.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; });
+
+  syncButton();
+  render();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</html>

@@ -37,6 +37,7 @@ Everything you need to understand, run and extend Fitify.
 |---|---|
 | `Fitify_SRS.pdf` / `.html` | Software Requirements Specification and project report (IEEE-830 style) |
 | `Fitify_Technical_Report.pdf` / `.html` | Technical deep-dive for the presentation: dataset, model, pipeline, architecture |
+| `Fitify_Promo_Film.html` | 40-second animated promo of the four features. Open in a browser, press Full screen and screen-record it |
 | `4.1a_architecture.puml` -> `Fitify_Architecture.png` | 4.1 System architecture |
 | `4.1b_techstack.puml` -> `Fitify_TechStack.png` | 4.1 Technology stack |
 | `4.2a_usecase.puml` -> `Fitify_UseCase.png` | 4.2 Use case diagram |
