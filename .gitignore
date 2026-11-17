@@ -77,3 +77,6 @@ hardware/fitify_emg/config.h
 /backup/
 # Server settings on the deployed machine
 deploy/.env
+
+# Tutorial video
+!docs/Fitify_Tutorial.mp4
