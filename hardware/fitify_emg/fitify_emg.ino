@@ -7,7 +7,9 @@
  *     Scale_Top just hold the y-axis still). Use this for the bench test.
  *   Wi-Fi mode: streams the raw samples to the Fitify server
  *     (POST /emg/ingest) and prints a status line every 5 s in the Serial
- *     Monitor. Watch the signal with scripts/emg_live_view.py.
+ *     Monitor. The server is either the hosted one (https, FITIFY_SERVER_URL +
+ *     FITIFY_DEVICE_KEY in config.h) or a laptop on the same Wi-Fi that the
+ *     sensor finds by itself. Watch the signal with scripts/emg_live_view.py.
  *
  * Wiring (full steps in hardware/BUILD_GUIDE.md):
  *   Patchy VCC -> ESP32 VIN       Patchy GND -> ESP32 GND
@@ -43,9 +45,12 @@
 
 #if FITIFY_WIFI
 #include <WiFi.h>
+#include <WiFiUdp.h>
+#include <WiFiClientSecure.h>
 #include <HTTPClient.h>
-#if !defined(WIFI_SSID) || !defined(WIFI_PASSWORD) || !defined(FITIFY_SERVER_URL)
-#error "Wi-Fi mode needs WIFI_SSID, WIFI_PASSWORD and FITIFY_SERVER_URL in config.h"
+#include "le_roots.h"
+#if !defined(WIFI_SSID) || !defined(WIFI_PASSWORD)
+#error "Wi-Fi mode needs WIFI_SSID and WIFI_PASSWORD in config.h"
 #endif
 #endif
 
@@ -54,7 +59,11 @@
 #define LED_PIN 2              // onboard blue LED on the DOIT DevKit V1
 #define SAMPLE_RATE_HZ 2000    // covers the Patchy's 72-720 Hz band
 #define QUEUE_SAMPLES 8192     // about 4 s of headroom for slow hotspot moments
-#define PACKET_SAMPLES 400     // Wi-Fi: 5 packets per second
+#ifdef FITIFY_SERVER_URL
+#define PACKET_SAMPLES 1000    // fixed server, often over the internet: 2 bigger packets a second
+#else
+#define PACKET_SAMPLES 400     // laptop found on the same Wi-Fi: 5 packets a second
+#endif
 #define ENVELOPE_SAMPLES 200   // 100 ms moving RMS window
 #define PLOT_EVERY 40          // USB mode: 2000 / 40 = 50 plotter lines per second
 #define BASELINE_MS 3000       // keep the muscle relaxed this long after reset
@@ -230,16 +239,64 @@ void plotLine(float smoothEnv, float filtered) {
 // ---- Wi-Fi streaming ----
 
 #if FITIFY_WIFI
-static WiFiClient wifiClient;
+static WiFiClient wifiClient;          // http:// (laptop on the same Wi-Fi)
+static WiFiClientSecure secureClient;  // https:// (the hosted server)
 static HTTPClient http;
 static uint16_t packet[PACKET_SAMPLES];
 static int packetLen = 0;
 static uint32_t packetFirstIndex = 0;
-static char body[4096];  // 400 samples x up to 5 chars + header
+static char body[PACKET_SAMPLES * 6 + 256];  // up to 5 digits + comma per sample, plus header
 static uint32_t packetsSent = 0, packetsFailed = 0, samplesNotSent = 0;
+static int lastHttpCode = 0;         // last failed POST: HTTP status, or a negative HTTPClient error
+static char lastTlsError[96] = "";   // last HTTPS handshake error, if any
 static uint32_t retryAfterMs = 0;
 static bool wasConnected = false;
 static volatile int lastDisconnectReason = 0;  // why the last join attempt failed
+
+// Where samples go:
+//   * FITIFY_SERVER_URL set in config.h: always that server, http:// or https://
+//     (for example the hosted AWS server). No discovery.
+//   * Not set: the laptop's server broadcasts "FITIFY1 <port>" on this UDP port
+//     every 2 s and the sender's address becomes the server, so the laptop's IP
+//     can change (phone hotspots do that) without re-flashing.
+#define BEACON_PORT 47800
+static WiFiUDP beacon;
+static bool beaconListening = false;
+static char ingestUrl[120] = "";  // empty = no server known yet
+
+void setFixedServer() {
+#ifdef FITIFY_SERVER_URL
+  snprintf(ingestUrl, sizeof(ingestUrl), "%s/emg/ingest", FITIFY_SERVER_URL);
+#endif
+  secureClient.setCACert(LE_ROOT_CAS);  // only used for https:// addresses
+}
+
+// Never blocks: reads at most one waiting announcement per call.
+void checkBeacon() {
+#ifdef FITIFY_SERVER_URL
+  return;  // fixed server: no discovery
+#endif
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (!beaconListening) {
+    beaconListening = beacon.begin(BEACON_PORT);
+    return;
+  }
+  if (beacon.parsePacket() <= 0) return;
+  char msg[32];
+  int n = beacon.read((uint8_t *)msg, sizeof(msg) - 1);
+  msg[n > 0 ? n : 0] = 0;
+  unsigned port = 0;
+  if (sscanf(msg, "FITIFY1 %u", &port) != 1 || port == 0 || port > 65535) return;
+  char url[80];
+  snprintf(url, sizeof(url), "http://%s:%u/emg/ingest",
+           beacon.remoteIP().toString().c_str(), port);
+  if (strcmp(url, ingestUrl) != 0) {
+    strncpy(ingestUrl, url, sizeof(ingestUrl) - 1);
+    ingestUrl[sizeof(ingestUrl) - 1] = 0;
+    retryAfterMs = 0;  // try the new address straight away
+    Serial.printf("Found the Fitify server: sending to %s\n", ingestUrl);
+  }
+}
 
 void onWifiEvent(arduino_event_id_t event, arduino_event_info_t info) {
   if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) {
@@ -270,6 +327,7 @@ void scanForHotspot() {
 }
 
 bool postPacket() {
+  if (ingestUrl[0] == 0) return false;
   int n = snprintf(body, sizeof(body),
                    "{\"device\":\"%s\",\"fs\":%d,\"first_index\":%lu,"
                    "\"dropped\":%lu,\"late\":%lu,\"samples\":[",
@@ -282,20 +340,30 @@ bool postPacket() {
 
   // Keep one connection open between packets (the server speaks HTTP/1.1
   // keep-alive): reconnecting 5-10 times a second over a phone hotspot was
-  // slow enough to overflow the sample queue.
+  // slow enough to overflow the sample queue. Over HTTPS this also keeps the
+  // slow TLS handshake to once per connection.
+  bool secure = strncmp(ingestUrl, "https://", 8) == 0;
   http.setReuse(true);
-  http.setConnectTimeout(800);
-  http.setTimeout(800);
-  if (!http.begin(wifiClient, FITIFY_SERVER_URL "/emg/ingest")) return false;
+  http.setConnectTimeout(secure ? 6000 : 800);
+  http.setTimeout(secure ? 4000 : 800);
+  bool opened = secure ? http.begin(secureClient, ingestUrl) : http.begin(wifiClient, ingestUrl);
+  if (!opened) return false;
   http.addHeader("Content-Type", "application/json");
+#ifdef FITIFY_DEVICE_KEY
+  http.addHeader("X-Device-Key", FITIFY_DEVICE_KEY);  // the hosted server requires it
+#endif
   int code = http.POST((uint8_t *)body, n);
   http.end();
+  if (code != 200) {
+    lastHttpCode = code;
+    if (secure && secureClient.lastError(lastTlsError, sizeof(lastTlsError)) == 0) lastTlsError[0] = 0;
+  }
   return code == 200;
 }
 
 void flushPacket(uint32_t nowMs) {
   if (packetLen == 0) return;
-  bool online = WiFi.status() == WL_CONNECTED && nowMs >= retryAfterMs;
+  bool online = WiFi.status() == WL_CONNECTED && ingestUrl[0] != 0 && nowMs >= retryAfterMs;
   if (online && postPacket()) {
     packetsSent++;
   } else {
@@ -320,8 +388,13 @@ void queueForWifi(const Sample &s, uint32_t nowMs) {
 void wifiStatus(uint32_t nowMs, uint32_t samplesSinceLast, uint32_t msSinceLast) {
   bool connected = WiFi.status() == WL_CONNECTED;
   if (connected && !wasConnected) {
+#ifdef FITIFY_SERVER_URL
     Serial.printf("Wi-Fi connected. ESP32 address %s, sending to %s\n",
-                  WiFi.localIP().toString().c_str(), FITIFY_SERVER_URL);
+                  WiFi.localIP().toString().c_str(), ingestUrl);
+#else
+    Serial.printf("Wi-Fi connected. ESP32 address %s. Listening for the laptop on UDP %d.\n",
+                  WiFi.localIP().toString().c_str(), BEACON_PORT);
+#endif
   }
   wasConnected = connected;
   if (!connected) {
@@ -339,6 +412,15 @@ void wifiStatus(uint32_t nowMs, uint32_t samplesSinceLast, uint32_t msSinceLast)
     }
     Serial.println();
     return;
+  }
+  if (ingestUrl[0] == 0) {
+    Serial.println("Waiting for the laptop: start the Fitify server on a laptop joined to "
+                   "this hotspot.");
+  }
+  if (packetsFailed > 0 && lastHttpCode != 0) {
+    Serial.printf("last failure: %d %s%s%s\n", lastHttpCode,
+                  lastHttpCode < 0 ? HTTPClient::errorToString(lastHttpCode).c_str() : "",
+                  lastTlsError[0] ? " | TLS: " : "", lastTlsError);
   }
   Serial.printf("rate %.0f Hz | sent %lu packets | failed %lu | not sent %lu samples | "
                 "dropped %lu | late %lu\n",
@@ -369,6 +451,7 @@ void setup() {
   WiFi.onEvent(onWifiEvent);
   scanForHotspot();
   WiFi.setSleep(false);  // lower latency while streaming
+  setFixedServer();
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   Serial.printf("Wi-Fi mode: device \"%s\". Open the Serial Monitor (not the Plotter).\n",
                 DEVICE_NAME);
@@ -417,6 +500,9 @@ void loop() {
 #endif
   }
 
+#if FITIFY_WIFI
+  checkBeacon();
+#endif
   uint32_t nowMs = millis();
   if (nowMs - statusAtMs >= STATUS_EVERY_MS) {
 #if FITIFY_WIFI

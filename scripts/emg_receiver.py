@@ -61,6 +61,52 @@ def enable_keep_alive():
     from werkzeug.serving import WSGIRequestHandler
     WSGIRequestHandler.protocol_version = "HTTP/1.1"
 
+BEACON_PORT = 47800           # UDP port the ESP32 listens on for the server's address
+BEACON_EVERY_S = 2.0
+
+
+def start_discovery_beacon(http_port):
+    """Announce this server on the local network so the ESP32 finds it by itself.
+
+    Every 2 s, sends the text "FITIFY1 <port>" as a UDP broadcast from each of
+    this machine's IPv4 addresses. The ESP32 takes the sender's address as the
+    server, so a phone hotspot handing the laptop a new IP needs no re-flashing.
+    Off with FITIFY_EMG_BEACON=0 (the hosted server has no sensor on its LAN).
+    """
+    import socket
+
+    if os.environ.get("FITIFY_EMG_BEACON", "1") == "0":
+        return
+    message = f"FITIFY1 {http_port}".encode()
+
+    def local_ipv4s():
+        try:
+            infos = socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)
+        except OSError:
+            return []
+        return sorted({i[4][0] for i in infos if not i[4][0].startswith("127.")})
+
+    def loop():
+        while True:
+            for ip in local_ipv4s():
+                # Binding to one address makes Windows send the broadcast out of
+                # that network card, so every network the laptop is on hears it.
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+                    s.bind((ip, 0))
+                    s.sendto(message, ("255.255.255.255", BEACON_PORT))
+                except OSError:
+                    pass   # a network that went away mid-loop; try again next round
+                finally:
+                    s.close()
+            time.sleep(BEACON_EVERY_S)
+
+    threading.Thread(target=loop, name="emg-beacon", daemon=True).start()
+    print(f"EMG sensor discovery: announcing this server on UDP {BEACON_PORT} "
+          f"every {BEACON_EVERY_S:.0f} s", flush=True)
+
+
 emg_bp = Blueprint("emg", __name__)
 _lock = threading.Lock()
 
@@ -388,4 +434,5 @@ if __name__ == "__main__":
     port = int(os.environ.get("FITIFY_PORT", "8000"))
     print(f"Fitify EMG receiver on http://0.0.0.0:{port}  (ESP32 -> http://<this laptop's IP>:{port})",
           flush=True)
+    start_discovery_beacon(port)
     app.run(host="0.0.0.0", port=port, threaded=True)

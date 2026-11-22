@@ -55,7 +55,7 @@ from extract_landmarks import ensure_model, make_landmarker
 from shadow_trainer import dense_extract, classify, render_overlay
 from models.form_metrics import analyze, EXERCISES
 from coach_api import coach_bp
-from emg_receiver import emg_bp
+from emg_receiver import emg_bp, start_discovery_beacon
 from server_auth import auth_required, require_user
 
 ONNX = os.path.join(ROOT, "fitify_pose_gru.onnx")
@@ -401,6 +401,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("FITIFY_PORT", "8000"))
     print(f"Fitify analysis server on http://0.0.0.0:{port}  "
           f"(login required: {auth_required()})", flush=True)
+    start_discovery_beacon(port)   # lets the ESP32 find this laptop on its own
     # Waitress: production server, one process with many threads. One process
     # matters: the EMG stream and sessions live in this process's memory.
     serve(app, host="0.0.0.0", port=port, threads=16,

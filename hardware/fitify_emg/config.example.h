@@ -12,10 +12,18 @@
 #define WIFI_SSID "your-hotspot-name"
 #define WIFI_PASSWORD "your-hotspot-password"
 
-// The laptop running scripts/emg_receiver.py or scripts/analysis_server.py,
-// on the SAME network. Find its address with `ipconfig` (Windows, "IPv4
-// Address" under Wi-Fi) or `ipconfig getifaddr en0` (Mac). No slash at the end.
-#define FITIFY_SERVER_URL "http://192.168.1.50:8000"
+// Where the samples go. Pick one:
+//
+// (a) The hosted server (the phone app's server), over the hotspot's internet.
+//     Set the URL and the device key from the server's deploy/.env
+//     (FITIFY_DEVICE_KEY). The certificate is checked against le_roots.h.
+// #define FITIFY_SERVER_URL "https://your-server.example"
+// #define FITIFY_DEVICE_KEY "the-long-random-key-from-deploy-env"
+//
+// (b) A laptop on the same Wi-Fi running scripts/analysis_server.py or
+//     emg_receiver.py: leave FITIFY_SERVER_URL unset. The server announces
+//     itself every 2 s and the sensor finds it, even when the laptop's IP
+//     changes. (Or set "http://<laptop IP>:8000" to fix one address.)
 
 // Name shown by the server. Change it if you build a second sensor.
 #define DEVICE_NAME "fitify-emg-1"
