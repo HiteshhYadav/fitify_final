@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.vishard" "\0"
-            VALUE "FileDescription", "fitify" "\0"
+            VALUE "FileDescription", "Fitify" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "fitify" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.vishard. All rights reserved." "\0"
             VALUE "OriginalFilename", "fitify.exe" "\0"
-            VALUE "ProductName", "fitify" "\0"
+            VALUE "ProductName", "Fitify" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

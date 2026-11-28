@@ -15,12 +15,13 @@ import '../app/providers/plan_provider.dart';
 import '../onboarding/providers/onboarding_provider.dart';
 import '../onboarding/screens/welcome_screen.dart';
 import 'login_screen.dart';
+import '../../core/widgets/fitify_logo.dart';
 
 /// Single source of truth for auth routing AND per-user data loading. Listens
 /// to Firebase auth state and, on every transition:
-///   • signed in  → load THIS uid's profile + plan from Firestore, then route
-///                  to onboarding (incomplete) or the main app (complete).
-///   • signed out → clear all in-memory user state and show Login.
+///   - signed in:  load THIS uid's profile + plan from Firestore, then route
+///                 to onboarding (incomplete) or the main app (complete).
+///   - signed out: clear all in-memory user state and show Login.
 /// Because each account's data is (re)loaded here, one user can never see
 /// another user's profile, plan, or chat.
 class AuthGate extends StatefulWidget {
@@ -35,6 +36,10 @@ class _AuthGateState extends State<AuthGate> {
   String? _uid; // uid whose data is currently loaded (null = signed out)
   bool _ready = false; // first auth event received
   bool _loading = false; // per-user data load in progress
+  // Bumped on every auth event. A load that finishes after a newer event
+  // (sign-out or another account mid-load) sees a different number and
+  // stops, so it can never route the old user into the app.
+  int _authGen = 0;
 
   @override
   void initState() {
@@ -49,10 +54,11 @@ class _AuthGateState extends State<AuthGate> {
   }
 
   Future<void> _handleAuth(User? user) async {
+    final gen = ++_authGen;
     final newUid = user?.uid;
 
     if (newUid == null) {
-      // Signed out — wipe in-memory state so the next account starts clean.
+      // Signed out: wipe in-memory state so the next account starts clean.
       context.read<OnboardingProvider>().reset();
       context.read<PlanProvider>().reset();
       context.read<AnalysisProvider>().reset();
@@ -62,25 +68,56 @@ class _AuthGateState extends State<AuthGate> {
       return;
     }
 
-    if (newUid == _uid) {
+    if (newUid == _uid && !_loading) {
       if (mounted && !_ready) setState(() => _ready = true);
       return; // already loaded for this user
     }
 
-    // Signed in / switched user — load that account's data before routing.
+    // Signed in / switched user: load that account's data before routing.
+    // Read the providers now, while the context is surely valid.
+    final onboarding = context.read<OnboardingProvider>();
+    final plan = context.read<PlanProvider>();
+    final analysis = context.read<AnalysisProvider>();
+    final emg = context.read<EmgProvider>();
+    final assistant = context.read<AssistantProvider>();
+    // Still this event, still this account?
+    bool current() =>
+        mounted &&
+        gen == _authGen &&
+        FirebaseAuth.instance.currentUser?.uid == newUid;
+
     setState(() { _loading = true; _ready = true; });
-    await context.read<OnboardingProvider>().loadForCurrentUser();
-    if (!mounted) return;
-    await context.read<PlanProvider>().loadForCurrentUser();
-    if (!mounted) return;
-    // Form-analysis history + saved coach conversation for THIS uid.
-    await context.read<AnalysisProvider>().loadForCurrentUser();
-    if (!mounted) return;
-    await context.read<EmgProvider>().loadForCurrentUser();
-    if (!mounted) return;
-    await context.read<AssistantProvider>().loadForCurrentUser();
-    if (!mounted) return;
-    setState(() { _uid = newUid; _loading = false; });
+    var loaded = false;
+    try {
+      await onboarding.loadForCurrentUser();
+      if (!current()) return;
+      await plan.loadForCurrentUser();
+      if (!current()) return;
+      // Form-analysis history + saved coach conversation for THIS uid.
+      await analysis.loadForCurrentUser();
+      if (!current()) return;
+      await emg.loadForCurrentUser();
+      if (!current()) return;
+      await assistant.loadForCurrentUser();
+      if (!current()) return;
+      loaded = true;
+    } catch (e, s) {
+      // Still route: whatever loaded is shown, and the providers already
+      // fall back to empty state, so the user is never stuck on the splash.
+      debugPrint('Loading data for $newUid failed: $e\n$s');
+      loaded = current();
+    } finally {
+      // Only the newest event may end the splash; an older one that bailed
+      // out leaves it to the event that replaced it. If the account changed
+      // under us before its event arrived, show Login (never the previous
+      // user's data) until that event routes properly.
+      if (mounted && gen == _authGen) {
+        setState(() {
+          _uid = loaded ? newUid : null;
+          _loading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -106,27 +143,7 @@ class _Splash extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 72,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [AppColors.accent, const Color(0xFF1A56DB)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.accent.withValues(alpha: 0.35),
-                        blurRadius: 20,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.bolt_rounded,
-                      color: Colors.white, size: 40),
-                ),
+                const FitifyAppIcon(size: 84),
                 const SizedBox(height: 20),
                 Text('Fitify',
                     style: AppTextStyles.display

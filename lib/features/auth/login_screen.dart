@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../core/widgets/glass.dart';
 import '../../data/services/firestore_service.dart';
+import '../../core/widgets/fitify_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,6 +17,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  final _passFocus = FocusNode();
 
   bool _isSignIn = true;
   bool _loading = false;
@@ -28,10 +30,13 @@ class _LoginScreenState extends State<LoginScreen> {
   void dispose() {
     _emailCtrl.dispose();
     _passCtrl.dispose();
+    _passFocus.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
+    if (_loading) return; // Return on the keyboard can fire mid-request
+    FocusScope.of(context).unfocus();
     final email = _emailCtrl.text.trim();
     final pass = _passCtrl.text.trim();
     if (email.isEmpty || pass.isEmpty) {
@@ -48,9 +53,11 @@ class _LoginScreenState extends State<LoginScreen> {
         await _firestore.createAccount(email, pass);
       }
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _friendlyError(e.code));
+      if (mounted) setState(() => _error = _friendlyError(e.code));
     } catch (e) {
-      setState(() => _error = 'Something went wrong. Please try again.');
+      if (mounted) {
+        setState(() => _error = 'Something went wrong. Please try again.');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -61,9 +68,37 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await _firestore.signInWithGoogle();
     } on FirebaseAuthException catch (e) {
-      setState(() => _error = _friendlyError(e.code));
+      if (mounted) setState(() => _error = _friendlyError(e.code));
     } catch (e) {
-      setState(() => _error = 'Google sign-in failed. Try email instead.');
+      if (mounted) {
+        setState(() => _error = 'Google sign-in failed. Try email instead.');
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  /// Sends a Firebase password-reset email to the address typed above.
+  Future<void> _resetPassword() async {
+    final email = _emailCtrl.text.trim();
+    final messenger = ScaffoldMessenger.of(context);
+    void show(String msg) => messenger.showSnackBar(
+        SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating));
+    if (email.isEmpty) {
+      show('Type your email above first, then tap "Forgot password?".');
+      return;
+    }
+    setState(() => _loading = true);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      // Firebase doesn't reveal whether an account exists, so neither do we.
+      show('If an account exists for $email, a reset link is on its way.');
+    } on FirebaseAuthException catch (e) {
+      show(e.code == 'invalid-email' || e.code == 'network-request-failed'
+          ? _friendlyError(e.code)
+          : "Couldn't send the reset email. Please try again.");
+    } catch (_) {
+      show("Couldn't send the reset email. Please try again.");
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -77,7 +112,9 @@ class _LoginScreenState extends State<LoginScreen> {
         'email-already-in-use' => 'An account already exists with this email.',
         'weak-password' => 'Password must be at least 6 characters.',
         'too-many-requests' =>
-          'Too many attempts — please wait a moment and try again.',
+          'Too many attempts. Please wait a moment and try again.',
+        'network-request-failed' =>
+          'No internet connection. Check your Wi-Fi and try again.',
         _ => 'Sign-in failed. Please try again.',
       };
 
@@ -118,26 +155,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildHeader() {
     return Column(
       children: [
-        Container(
-          width: 72,
-          height: 72,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [AppColors.accent, const Color(0xFF1A56DB)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.accent.withValues(alpha: 0.35),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 40),
-        ),
+        const FitifyAppIcon(size: 84),
         const SizedBox(height: 20),
         Text(
           'Fitify',
@@ -168,6 +186,8 @@ class _LoginScreenState extends State<LoginScreen> {
           icon: Icons.mail_outline_rounded,
           keyboardType: TextInputType.emailAddress,
           autofill: AutofillHints.email,
+          textInputAction: TextInputAction.next,
+          onSubmitted: (_) => _passFocus.requestFocus(),
         ),
         const SizedBox(height: 12),
         _AuthField(
@@ -175,16 +195,45 @@ class _LoginScreenState extends State<LoginScreen> {
           hint: 'Password',
           icon: Icons.lock_outline_rounded,
           obscure: _obscure,
+          focusNode: _passFocus,
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => _submit(),
           autofill: _isSignIn ? AutofillHints.password : AutofillHints.newPassword,
-          suffix: GestureDetector(
-            onTap: () => setState(() => _obscure = !_obscure),
-            child: Icon(
-              _obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-              size: 20,
-              color: AppColors.textTertiary,
+          suffix: Semantics(
+            button: true,
+            label: _obscure ? 'Show password' : 'Hide password',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _obscure = !_obscure),
+              child: SizedBox(
+                width: 44,
+                height: 44,
+                child: Icon(
+                  _obscure
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 20,
+                  color: AppColors.textTertiary,
+                ),
+              ),
             ),
           ),
         ),
+        if (_isSignIn)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _loading ? null : _resetPassword,
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.accent,
+                minimumSize: const Size(44, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
+              child: Text('Forgot password?',
+                  style: AppTextStyles.caption.copyWith(
+                      color: AppColors.accent, fontWeight: FontWeight.w600)),
+            ),
+          ),
       ],
     );
   }
@@ -224,7 +273,7 @@ class _LoginScreenState extends State<LoginScreen> {
           gradient: LinearGradient(
             colors: _loading
                 ? [AppColors.surfaceElevated, AppColors.surfaceElevated]
-                : [AppColors.accent, const Color(0xFF1A56DB)],
+                : [AppColors.accent, AppColors.accentDeep],
           ),
           borderRadius: BorderRadius.circular(16),
           boxShadow: _loading
@@ -346,6 +395,9 @@ class _AuthField extends StatelessWidget {
     this.keyboardType,
     this.autofill,
     this.suffix,
+    this.focusNode,
+    this.textInputAction,
+    this.onSubmitted,
   });
 
   final TextEditingController controller;
@@ -355,6 +407,9 @@ class _AuthField extends StatelessWidget {
   final TextInputType? keyboardType;
   final String? autofill;
   final Widget? suffix;
+  final FocusNode? focusNode;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
 
   @override
   Widget build(BuildContext context) {
@@ -368,6 +423,9 @@ class _AuthField extends StatelessWidget {
       ),
       child: TextField(
         controller: controller,
+        focusNode: focusNode,
+        textInputAction: textInputAction,
+        onSubmitted: onSubmitted,
         obscureText: obscure,
         keyboardType: keyboardType,
         autofillHints: autofill != null ? [autofill!] : null,
@@ -379,7 +437,7 @@ class _AuthField extends StatelessWidget {
           prefixIcon: Icon(icon, size: 20, color: AppColors.textTertiary),
           suffixIcon: suffix != null
               ? Padding(
-                  padding: const EdgeInsets.only(right: 12),
+                  padding: const EdgeInsets.only(right: 4),
                   child: suffix,
                 )
               : null,

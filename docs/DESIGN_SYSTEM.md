@@ -7,6 +7,20 @@ in Settings. Onboarding is always light.
 
 All tokens live in `lib/core/theme/`. Use them instead of literals.
 
+## Brand mark
+
+The logo is a dumbbell whose bar is an italic "F": navy plates, and an F with a
+cyan-to-blue-to-indigo gradient. It is drawn as vector geometry, never a bitmap:
+
+- `FitifyLogo` (`lib/core/widgets/fitify_logo.dart`) paints the mark at any
+  size. Its plates follow the theme (navy on light, near-white on dark).
+- `FitifyAppIcon` is the home-screen icon as a widget (the mark on a light
+  rounded tile). It is used on the splash, the login screen and the welcome
+  screen.
+- The SVG masters and the icon exports live in [`branding/`](../branding/README.md).
+  Brand colours are `AppColors.brandF`, `brandPlatesLight`, `brandPlatesDark`
+  and `brandTile`.
+
 ## Colour
 
 Main-app colours are **getters** in `AppColors` that return the light or dark
@@ -62,8 +76,9 @@ One rule everywhere a form score or ROM value is coloured:
 - **60 and above: `success` (green)**
 - **Below 60: `warning` (orange)**; ROM bars use an orange-to-green ramp below 60
 
-Implemented in `_scoreColor` (Analyze tab, Discover, report screen) and
-`RepBarChart._thresholdColor`. Tested in `test/score_color_test.dart`.
+Implemented once, in `scoreColor()` in `lib/core/theme/score_colors.dart` (used by
+the Analyze tab, Discover and the report screen), plus
+`RepBarChart._thresholdColor` for ROM bars. Don't write a second threshold. Tested in `test/score_color_test.dart`.
 
 ## Typography
 

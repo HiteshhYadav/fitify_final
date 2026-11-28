@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 10 200 80">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#334155"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+    <linearGradient id="f" gradientUnits="userSpaceOnUse" x1="140" y1="16" x2="104" y2="84">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="0.5" stop-color="#2563FF"/>
+      <stop offset="1" stop-color="#4338CA"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#plate)">
+    <rect x="28" y="37" width="10" height="26" rx="4"/>
+    <rect x="44" y="28" width="12" height="44" rx="4.8"/>
+    <rect x="62" y="18" width="14" height="64" rx="5.6"/>
+    <rect x="80" y="46" width="13" height="8" rx="4"/>
+    <rect x="145" y="46" width="15" height="8" rx="4"/>
+    <rect x="164" y="18" width="14" height="64" rx="5.6"/>
+    <rect x="184" y="28" width="12" height="44" rx="4.8"/>
+    <rect x="202" y="37" width="10" height="26" rx="4"/>
+  </g>
+  <g fill="url(#f)" transform="translate(120 50) skewX(-12) translate(-120 -50)">
+    <rect x="101" y="18" width="15" height="64" rx="3.5"/>
+    <rect x="101" y="18" width="42" height="14" rx="3.5"/>
+    <rect x="101" y="44" width="35" height="12" rx="3.5"/>
+  </g>
+</svg>
