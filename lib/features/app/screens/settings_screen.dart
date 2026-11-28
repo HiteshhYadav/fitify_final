@@ -18,7 +18,71 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _notifications = true;
+  /// Asks first, then ends the Firebase (and Google) session. The root
+  /// AuthGate reacts to the auth-state change: it clears every per-user
+  /// provider and shows Login. Pop back so that gate becomes visible;
+  /// reopening the app will NOT auto-sign-in.
+  Future<void> _confirmSignOut(BuildContext context) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('Sign out?', style: AppTextStyles.title),
+        content: Text(
+          'Your plan and progress stay saved to your account.',
+          style: AppTextStyles.body.copyWith(color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text('Cancel',
+                style: AppTextStyles.label
+                    .copyWith(color: AppColors.textSecondary)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text('Sign Out',
+                style: AppTextStyles.label.copyWith(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await FirestoreService().signOut();
+    if (context.mounted) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    }
+  }
+
+  void _showAbout(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: Text('Fitify', style: AppTextStyles.title),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Version 1.0.0',
+                style: AppTextStyles.body
+                    .copyWith(color: AppColors.textSecondary)),
+            const SizedBox(height: 6),
+            Text('Capstone project, Thapar Institute',
+                style: AppTextStyles.body
+                    .copyWith(color: AppColors.textSecondary)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('OK',
+                style: AppTextStyles.label.copyWith(color: AppColors.accent)),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _go(BuildContext context, Widget screen) => Navigator.of(context)
       .push(MaterialPageRoute(builder: (_) => screen));
@@ -36,11 +100,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Row(
               children: [
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: const Icon(Icons.arrow_back_ios_new_rounded, size: 22),
+                Semantics(
+                  button: true,
+                  label: 'Back',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Navigator.of(context).pop(),
+                    // 44x44 hit area; glyph kept flush with the list edge.
+                    child: const SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child:
+                            Icon(Icons.arrow_back_ios_new_rounded, size: 22),
+                      ),
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 16),
                 Text('Settings', style: AppTextStyles.heading),
               ],
             ),
@@ -68,12 +145,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   trailing: units.label,
                   onTap: () => context.read<UnitsController>().toggle()),
               _SwitchRow(
-                icon: Icons.notifications_none_rounded,
-                label: 'Notifications',
-                value: _notifications,
-                onChanged: (v) => setState(() => _notifications = v),
-              ),
-              _SwitchRow(
                 icon: theme.isDark
                     ? Icons.dark_mode_rounded
                     : Icons.dark_mode_outlined,
@@ -98,21 +169,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   icon: Icons.info_outline_rounded,
                   label: 'About',
                   trailing: 'v1.0.0',
-                  last: true),
+                  last: true,
+                  onTap: () => _showAbout(context)),
             ]),
             const SizedBox(height: 24),
             Center(
               child: TextButton(
-                onPressed: () async {
-                  // Actually end the Firebase (and Google) session. The root
-                  // AuthGate reacts to the auth-state change: it clears every
-                  // per-user provider and shows Login. Pop back so that gate
-                  // becomes visible; reopening the app will NOT auto-sign-in.
-                  await FirestoreService().signOut();
-                  if (context.mounted) {
-                    Navigator.of(context).popUntil((route) => route.isFirst);
-                  }
-                },
+                onPressed: () => _confirmSignOut(context),
                 child: Text('Sign Out',
                     style: AppTextStyles.label.copyWith(color: AppColors.danger)),
               ),

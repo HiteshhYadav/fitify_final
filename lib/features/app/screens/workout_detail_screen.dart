@@ -29,9 +29,6 @@ class WorkoutDetailScreen extends StatelessWidget {
                       _CircleButton(
                           icon: Icons.arrow_back_ios_new_rounded,
                           onTap: () => Navigator.of(context).pop()),
-                      const Spacer(),
-                      _CircleButton(
-                          icon: Icons.favorite_border_rounded, onTap: () {}),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -73,7 +70,7 @@ class WorkoutDetailScreen extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     'A guided ${workout.difficulty.label.toLowerCase()} ${workout.category.label.toLowerCase()} '
-                    'session. Follow the on-screen coach through each move at your own pace — '
+                    'session. Follow the on-screen coach through each move at your own pace, then '
                     'record a set anytime and upload it in Analyze for a detailed form report.',
                     style: AppTextStyles.body
                         .copyWith(color: AppColors.textSecondary, fontSize: 14.5),

@@ -93,9 +93,9 @@ class UserProfile {
           enumFromName(BodyShape.values, json['currentBodyShape'] as String?),
       desiredBodyShape:
           enumFromName(DesiredShape.values, json['desiredBodyShape'] as String?),
-      heightCm: json['heightCm'] as int?,
-      currentWeightKg: json['currentWeightKg'] as int?,
-      targetWeightKg: json['targetWeightKg'] as int?,
+      heightCm: (json['heightCm'] as num?)?.round(),
+      currentWeightKg: (json['currentWeightKg'] as num?)?.round(),
+      targetWeightKg: (json['targetWeightKg'] as num?)?.round(),
       lastWorkout:
           enumFromName(WorkoutRecency.values, json['lastWorkout'] as String?),
       intensity:

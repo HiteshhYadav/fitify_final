@@ -1,5 +1,5 @@
 @startuml Fitify_DFD_L1
-title Fitify — Data Flow Diagram (Level 1)
+title Fitify: Data Flow Diagram (Level 1)
 
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12

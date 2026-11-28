@@ -1,5 +1,5 @@
 """
-Fitify ML — Standalone single/multi-video inference (no torch needed).
+Fitify ML - Standalone single/multi-video inference (no torch needed).
 Inlines the exact training-time normalization (hip-center + torso-scale on
 pixel-space landmarks) so the number you see here is what the app would see.
 
@@ -57,7 +57,7 @@ def main(a):
         print(f"  brightness {bright:.0f}   camera angle: {angle_name[flag]}")
         if conf < a.threshold:
             if flag == 1:
-                print(f"  unclear — film from the front "
+                print(f"  unclear - film from the front "
                       f"(best guess: {id_to_label[str(k)]} {conf:.0%})")
             else:
                 print(f"  exercise not recognized "

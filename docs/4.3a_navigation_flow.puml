@@ -1,5 +1,5 @@
 @startuml Fitify_NavFlow
-title Fitify — Screen Navigation Flow
+title Fitify: Screen Navigation Flow
 
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12

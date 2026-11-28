@@ -10,7 +10,10 @@ services:
     environment:
       GROQ_API_KEY: ${GROQ_API_KEY:?set GROQ_API_KEY in deploy/.env}
       FITIFY_DEVICE_KEY: ${FITIFY_DEVICE_KEY:?set FITIFY_DEVICE_KEY in deploy/.env}
-      FITIFY_MAX_ANALYSES: ${FITIFY_MAX_ANALYSES:-2}
+      FITIFY_MAX_ANALYSES: ${FITIFY_MAX_ANALYSES:-1}
+    # Each clip in flight holds up to ~800 MB; a runaway one is stopped here
+    # instead of freezing the whole machine.
+    mem_limit: 3500m
     volumes:
       - overlays:/app/results
 

@@ -1,5 +1,5 @@
 @startuml Fitify_Sequence_Analysis
-title Fitify — Sequence: Video Form Analysis
+title Fitify: Sequence: Video Form Analysis
 
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12

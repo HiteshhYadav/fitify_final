@@ -6,7 +6,7 @@ import '../models/workout.dart';
 ///
 /// Personalization signals: goals, experience (recency), intensity, and
 /// preferred activities. Gender is deliberately NOT used to filter or steer
-/// recommendations — every user can receive the full exercise catalog. Using
+/// recommendations - every user can receive the full exercise catalog. Using
 /// gender to push "men → strength / women → cardio" would be a stereotype, so
 /// it is left out; the same catalog is scored the same way for everyone.
 List<Workout> recommendedWorkouts(

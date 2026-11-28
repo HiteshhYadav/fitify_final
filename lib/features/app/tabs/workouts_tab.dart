@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/score_colors.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../data/models/analysis.dart';
 import '../../../data/models/workout.dart';
@@ -347,7 +348,7 @@ class _ReportMini extends StatelessWidget {
               const Spacer(),
               Text('${report.overallScore}',
                   style: AppTextStyles.display.copyWith(
-                      fontSize: 34, color: _scoreColor(report.overallScore))),
+                      fontSize: 34, color: scoreColor(report.overallScore))),
               Text('Overall score',
                   style: AppTextStyles.caption
                       .copyWith(color: AppColors.textTertiary, fontSize: 11)),
@@ -358,8 +359,6 @@ class _ReportMini extends StatelessWidget {
     );
   }
 }
-
-Color _scoreColor(int s) => s >= 60 ? AppColors.success : AppColors.warning;
 
 class _CatChip extends StatelessWidget {
   const _CatChip(

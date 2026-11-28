@@ -17,6 +17,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('App launches into the main shell', (WidgetTester tester) async {
-    // Intentionally empty — see the file comment above.
+    // Intentionally empty - see the file comment above.
   }, skip: true);
 }

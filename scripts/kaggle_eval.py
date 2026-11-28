@@ -1,5 +1,5 @@
 # =====================================================================
-# Fitify — evaluate the trained GRU ONNX (NO retraining). Paste into ONE cell.
+# Fitify - evaluate the trained GRU ONNX (NO retraining). Paste into ONE cell.
 #
 # MODE = "test_split":  honest re-score of the held-out 15% test split from your
 #                       saved landmarks.npz, using the deployable ONNX. Runs now,
@@ -7,7 +7,7 @@
 #
 # MODE = "external":    true generalization test on UNTOUCHED folders (raw_data,
 #                       test/). Requires those uploaded to Kaggle. Do NOT point
-#                       this at verified_data — the model trained on it (leakage).
+#                       this at verified_data - the model trained on it (leakage).
 # =====================================================================
 import subprocess, sys
 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "mediapipe", "onnxruntime"])
@@ -23,7 +23,7 @@ LABELMAP = f"{NB}/data/label_map.json"
 # --- MODE="external": untouched folders from the ORIGINAL public dataset.
 # Model trained on verified_data only, so raw_data + test/ are unseen.
 # test/test = cleanest (designated test split); raw_data may overlap verified
-# (verified was likely curated from it) — interpret the raw number with care.
+# (verified was likely curated from it) - interpret the raw number with care.
 SRC = "/kaggle/input/datasets/philosopher0808/gym-workoutexercises-video"
 DATASET_ROOTS = [
     f"{SRC}/test/test",                       # cleanest external set

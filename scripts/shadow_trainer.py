@@ -1,9 +1,9 @@
 """
-Fitify — Shadow Trainer.
+Fitify - Shadow Trainer.
 Takes one workout clip and produces three artifacts in results/shadow/<clip>/:
-  1. <clip>_overlay.mp4  — skeleton tracking + live rep counter + angle HUD
-  2. <clip>_report.png   — dark, app-styled dashboard (angles, reps, tempo, ROM)
-  3. <clip>_report.md    — plain-English form report with improvement tips
+  1. <clip>_overlay.mp4  - skeleton tracking + live rep counter + angle HUD
+  2. <clip>_report.png   - dark, app-styled dashboard (angles, reps, tempo, ROM)
+  3. <clip>_report.md    - plain-English form report with improvement tips
 
 The exercise is auto-detected with the trained GRU (override with --exercise).
 Rep counting + form grading live in models/form_metrics.py.
@@ -95,16 +95,20 @@ def dense_extract(video, landmarker, target_fps=14, max_frames=800, out_w=640,
             arr.append(_detect(landmarker, disp))
             frames.append(disp)
     else:                                   # unknown length -> sequential
+        # Same ~target_fps sampling, and the same max_frames cap, so a clip
+        # that hides its length (some webm) can't fill the server's memory.
+        stride = max(1, int(round(src_fps / target_fps)))
         i = 0
-        while True:
+        while len(arr) < max_frames:
             ok, fr = cap.read()
             if not ok:
                 break
-            disp = _fit(fr, out_w)
-            arr.append(_detect(landmarker, disp))
-            frames.append(disp)
+            if i % stride == 0:
+                disp = _fit(fr, out_w)
+                arr.append(_detect(landmarker, disp))
+                frames.append(disp)
             i += 1
-        fps_eff = src_fps
+        fps_eff = src_fps / stride
     cap.release()
     if not arr:
         return None, None, fps_eff
@@ -118,6 +122,32 @@ def _detected_mask(arr, vis_thresh=0.3, min_kp=8):
     its most-biased class."""
     vis = arr[..., 3]                              # (T, 33)
     return (vis > vis_thresh).sum(axis=1) >= min_kp  # (T,)
+
+
+MIN_PERSON_FRAMES = 3    # fewer frames with a detected pose = "no person"
+
+
+def score_failure(arr, res=None):
+    """Why a clip must NOT get a score (invariants 7 and 16), or None.
+    "no_person": too few frames with a detected pose (checked before analysis).
+    "no_reps": a rep exercise with no countable reps, or a russian twist with
+    fewer than 2 twists (checked on the analysis result)."""
+    if int(_detected_mask(arr).sum()) < MIN_PERSON_FRAMES:
+        return "no_person"
+    if res is not None:
+        if res["kind"] == "rep" and int(res.get("rep_count", 0)) == 0:
+            return "no_reps"
+        if res["kind"] == "twist" and int(res.get("rep_count", 0)) < 2:
+            return "no_reps"
+    return None
+
+
+SCORE_FAILURE_TEXT = {
+    "no_person": "No person was detected in this clip. Film your whole body in "
+                 "good light and try again.",
+    "no_reps": "No complete reps were detected, so there is no score. Keep your "
+               "whole body in frame and do a few full reps.",
+}
 
 
 @functools.lru_cache(maxsize=2)
@@ -269,7 +299,7 @@ def render_dashboard(res, conf, clip_name, out_path):
         tiles = [("REPS", f"{res['rep_count']}", YEL),
                  ("FORM SCORE", f"{res['form_score']}", GRN),
                  ("AVG RANGE", f"{min(1.0, res['avg_rom'])*100:.0f}%", BLUE),
-                 ("L/R BALANCE", "—" if sym is None else f"{sym:.0f}°", ORG)]
+                 ("L/R BALANCE", " - " if sym is None else f"{sym:.0f}°", ORG)]
     for i, (lab, val, col) in enumerate(tiles):
         ax = fig.add_subplot(gs[0, i]); ax.axis("off")
         ax.add_patch(plt.Rectangle((0, 0), 1, 1, transform=ax.transAxes,
@@ -337,7 +367,7 @@ def render_dashboard(res, conf, clip_name, out_path):
 # ---------------------------------------------------------------------------
 def write_report(res, conf, clip_name, md_path, png_name, mp4_name):
     L = []
-    L.append(f"# Shadow Trainer — {res['exercise'].title()}\n")
+    L.append(f"# Shadow Trainer - {res['exercise'].title()}\n")
     L.append(f"**Clip:** {clip_name}  ")
     L.append(f"**Auto-detected:** {res['exercise']} ({conf:.0%} confidence)\n")
     L.append("## Summary\n")
@@ -358,6 +388,12 @@ def write_report(res, conf, clip_name, md_path, png_name, mp4_name):
         if res.get("symmetry") is not None:
             L.append(f"- **Left/right balance:** {res['symmetry']:.0f}° difference")
         L.append("")
+    if res.get("sub_scores"):
+        parts = ", ".join(f"{k} {v}" for k, v in res["sub_scores"].items())
+        L.append(f"- **Score breakdown (0-100):** {parts}")
+        if res.get("tracking_quality"):
+            L.append(f"- **Tracking quality:** {res['tracking_quality']*100:.0f}%")
+        L.append("")
     L.append("## How to improve\n")
     for t in res["tips"]:
         L.append(f"- {t}")
@@ -373,10 +409,13 @@ def main(a):
     landmarker = make_landmarker(ensure_model(a.model_path))
 
     print(f"extracting landmarks: {os.path.basename(a.video)} ...", flush=True)
-    arr, frames, fps = dense_extract(a.video, landmarker, a.max_frames)
+    arr, frames, fps = dense_extract(a.video, landmarker, max_frames=a.max_frames)
     if arr is None:
         raise SystemExit("could not read video")
     print(f"  {len(arr)} frames @ {fps:.1f} eff-fps", flush=True)
+
+    if score_failure(arr) == "no_person":
+        raise SystemExit(SCORE_FAILURE_TEXT["no_person"])
 
     if a.exercise:
         ex, conf = a.exercise, 1.0
@@ -386,6 +425,8 @@ def main(a):
     print(f"  >>> {ex.upper()}   confidence {conf:.0%}", flush=True)
 
     res = analyze(arr, ex, fps)
+    if score_failure(arr, res) == "no_reps":
+        raise SystemExit(f"{ex}: " + SCORE_FAILURE_TEXT["no_reps"])
     if res["kind"] == "hold":
         print(f"  {res['hold_seconds']:.0f}s hold, form {res['form_score']}/100", flush=True)
     else:

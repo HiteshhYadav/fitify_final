@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../services/analysis_server_config.dart';
+
 /// Post-workout video analysis domain models. The flagship feature: users
-/// upload a recorded video of an exercise, a (future) ML service evaluates it,
+/// upload a recorded video of an exercise, the analysis server evaluates it,
 /// and a detailed report is returned. No real-time/camera processing.
 
 /// The 12 exercises our pose classifier recognises (must match the model's
@@ -31,7 +33,7 @@ enum AnalyzableExercise {
 
 enum AnalysisStatus { processing, complete, failed }
 
-/// A single scored dimension (0–100) shown in the report + radar chart.
+/// A single scored dimension (0-100) shown in the report + radar chart.
 class MetricScore {
   final String label;
   final int score; // 0..100
@@ -73,8 +75,8 @@ class AnalysisReport {
   /// server (streamed) rather than a local file path.
   final bool overlayIsNetwork;
 
-  /// 0..1 confidence from the pose classifier (null when the exercise wasn't
-  /// ML-detected, e.g. the offline mock fallback).
+  /// 0..1 confidence from the pose classifier (null when the server did not
+  /// report one).
   final double? confidence;
 
   /// Real per-clip numbers straight from the model (null / empty when unknown).
@@ -110,7 +112,7 @@ class AnalysisReport {
     this.signalUnit,
   });
 
-  /// Firestore shape for `users/{uid}/analysisHistory/{id}` — the full report
+  /// Firestore shape for `users/{uid}/analysisHistory/{id}`: the full report
   /// metrics plus a reference to the generated overlay video.
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -123,9 +125,12 @@ class AnalysisReport {
         'recommendations': recommendations,
         'repCount': repCount,
         'holdSeconds': holdSeconds,
-        // Reference to the rendered skeleton-overlay clip (server URL) and the
-        // source clip on this device.
-        'overlayVideoPath': overlayVideoPath,
+        // Reference to the rendered skeleton-overlay clip and the source clip
+        // on this device. A server clip is stored as its path (`/video/<id>`),
+        // not the full URL, so it still resolves on another device.
+        'overlayVideoPath': (overlayIsNetwork && overlayVideoPath != null)
+            ? serverRelativePath(overlayVideoPath!)
+            : overlayVideoPath,
         'videoPath': videoPath,
         'overlayIsNetwork': overlayIsNetwork,
         'confidence': confidence,
@@ -138,7 +143,10 @@ class AnalysisReport {
         'signalUnit': signalUnit,
       };
 
-  factory AnalysisReport.fromJson(Map<String, dynamic> j) {
+  /// [serverBase] overrides the analysis server a stored overlay path is
+  /// resolved against (tests); by default it is the current server.
+  factory AnalysisReport.fromJson(Map<String, dynamic> j,
+      {String? serverBase}) {
     List<double> dbl(dynamic v) => [
           for (final e in (v as List? ?? []))
             if (e is num && e.toDouble().isFinite) e.toDouble(),
@@ -146,6 +154,8 @@ class AnalysisReport {
     double? finite(dynamic v) =>
         (v is num && v.toDouble().isFinite) ? v.toDouble() : null;
     final slug = j['exercise'] as String?;
+    final isNetwork = (j['overlayIsNetwork'] as bool?) ?? false;
+    final overlay = j['overlayVideoPath'] as String?;
     return AnalysisReport(
       id: (j['id'] as String?) ?? 'r${DateTime.now().microsecondsSinceEpoch}',
       exercise: AnalyzableExercise.values.firstWhere(
@@ -172,9 +182,13 @@ class AnalysisReport {
       ],
       repCount: (j['repCount'] as num?)?.round(),
       holdSeconds: (j['holdSeconds'] as num?)?.round(),
-      overlayVideoPath: j['overlayVideoPath'] as String?,
+      // New reports store `/video/<id>`, older ones a full URL with whatever
+      // host was used then: both resolve against today's server.
+      overlayVideoPath: (isNetwork && overlay != null)
+          ? resolveServerUrl(overlay, base: serverBase)
+          : overlay,
       videoPath: j['videoPath'] as String?,
-      overlayIsNetwork: (j['overlayIsNetwork'] as bool?) ?? false,
+      overlayIsNetwork: isNetwork,
       confidence: finite(j['confidence']),
       avgRom: finite(j['avgRom']),
       avgTempo: finite(j['avgTempo']),

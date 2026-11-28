@@ -42,12 +42,13 @@ class WorkoutCard extends StatelessWidget {
                   Text(workout.title,
                       style: AppTextStyles.title.copyWith(fontSize: 16)),
                   const SizedBox(height: 5),
-                  Row(
+                  // Wraps on a narrow phone instead of overflowing.
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
                     children: [
                       _meta(Icons.schedule_rounded, '${workout.minutes} min'),
-                      const SizedBox(width: 12),
                       _meta(Icons.bolt_rounded, workout.difficulty.label),
-                      const SizedBox(width: 12),
                       _meta(Icons.local_fire_department_rounded,
                           '${workout.calories}'),
                     ],
@@ -66,6 +67,7 @@ class WorkoutCard extends StatelessWidget {
 
   Widget _meta(IconData icon, String label) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Icon(icon, size: 13, color: AppColors.textTertiary),
         const SizedBox(width: 3),

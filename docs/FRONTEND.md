@@ -15,15 +15,19 @@ lib/
     theme/app_colors.dart         Light/dark palette (getters) + onboarding consts
     theme/app_text_styles.dart    Space Grotesk / Inter / Bebas Neue
     theme/app_theme.dart          ThemeData, AppRadius, AppSpacing
+    theme/score_colors.dart       The one score-to-colour helper (60+ green, below orange)
     widgets/glass.dart            LiquidPanel, GlassSurface, AmbientBackground
     widgets/                      primary_button, selectable_card, selectable_chip, value_wheel_picker
   data/
     exercise_catalog.dart         ~88 exercises tagged by muscle group and modality
     models/                       user_profile, onboarding_enums, training_plan, workout,
-                                  analysis, chat_message, emg (placeholder)
-    repositories/                 workout (in-memory library), assistant (server + offline), analysis (mock, not wired in)
+                                  analysis, chat_message, emg (real: exercises, live state, report)
+    repositories/                 workout (in-memory library), assistant_repository (offline
+                                  mock coach), server_assistant_repository (coach via the server)
     services/                     plan_engine, firestore_service, local_storage_service,
-                                  workout_recommender, coach_copy
+                                  workout_recommender, coach_copy,
+                                  analysis_server_config (server address, auth headers),
+                                  emg_api (EMG HTTP calls), emg_insights (rule-based highlights)
   features/
     auth/                         auth_gate.dart, login_screen.dart
     onboarding/                   providers/, screens/ (13), widgets/
@@ -32,9 +36,10 @@ lib/
       tabs/                       home, workouts (Discover), analyze, assistant, profile
       screens/                    workout_detail, workout_session, analysis_report,
                                   all_reports, history_calendar, edit_preferences,
-                                  settings, info_screens, emg_screen
-      providers/                  plan, analysis, assistant, theme, units
-      widgets/                    charts, app_widgets, workout_card
+                                  settings, info_screens, emg_screen, emg_setup_screen,
+                                  emg_session_screen, emg_report_screen
+      providers/                  plan, analysis, emg, assistant, theme, units
+      widgets/                    charts, emg_charts, app_widgets, workout_card
 ```
 
 ## App flow
@@ -129,9 +134,9 @@ cloud. Users can change answers later in **Settings > Edit Preferences**.
 
 | # | Tab | File | What it shows |
 |---|---|---|---|
-| 0 | Home | `tabs/home_tab.dart` | Greeting, program title (e.g. "28-Day Muscle Gain") and the Day 1-28 timeline in four stages. Completed days collapse behind an "N days completed" toggle so the active day sits near the top. The active day is a vivid card with **Start Now**. |
+| 0 | Home | `tabs/home_tab.dart` | Greeting, program title (e.g. "28-Day Muscle Gain") and the Day 1-28 timeline in four stages. Completed days collapse behind an "N days completed" toggle so the active day sits near the top. The active day is a vivid card with **Start Now**. Rest days are marked as rest and offer an optional recovery session. |
 | 1 | Discover | `tabs/workouts_tab.dart` | This Week (streak, completion), Weekly Activity (Mon-Sun strip from real completions), recent analysis, Recommended for You, Explore Library with search and category filters |
-| 2 | Analyze | `tabs/analyze_tab.dart` | Upload box (Photos, Files, or record up to 60 s), the 12 supported exercises, an EMG "SOON" teaser, previous reports |
+| 2 | Analyze | `tabs/analyze_tab.dart` | Upload box (Photos, Files, or record up to 60 s), the 12 supported exercises, a **Muscle Monitoring** card that opens the EMG screen, previous reports (a personal-best marker shows on a user's best score per exercise) |
 | 3 | Assistant | `tabs/assistant_tab.dart` | Chat bubbles, typing indicator, input bar. `_CoachText` renders `**bold**` and `- ` bullets without a markdown package |
 | 4 | Profile | `tabs/profile_tab.dart` | Header, weight progress, BMI, recent analyses, badges and achievements, entry to Settings |
 
@@ -141,7 +146,7 @@ cloud. Users can change answers later in **Settings > Edit Preferences**.
 |---|---|
 | `workout_detail_screen.dart` | Hero, meta chips, description, exercise list, pinned **Start Workout** |
 | `workout_session_screen.dart` | Guided session: one exercise at a time, rep/hold targets, automatic rest timer, coach lines between exercises. `_finish()` is guarded against double taps, awaits the completion (4 s timeout), shows a dialog, then returns to Home |
-| `analysis_report_screen.dart` | Overall score (green at 60 and above, orange below), detected-exercise badge with confidence, Performance Breakdown bars, Form Radar, Motion Analysis (joint angle over the clip), ROM per Rep and Tempo per Rep charts, the overlay video, share |
+| `analysis_report_screen.dart` | Overall score (colour from `score_colors.dart`: green at 60 and above, orange below), a personal-best chip when the report is the user's best for that exercise (`AnalysisProvider.isPersonalBest`), detected-exercise badge with confidence, Performance Breakdown bars, Form Radar, Motion Analysis (joint angle over the clip), ROM per Rep and Tempo per Rep charts, the overlay video, share |
 | `all_reports_screen.dart` | Every completed analysis report |
 | `history_calendar_screen.dart` | Calendar of completed workouts |
 | `edit_preferences_screen.dart` | Edit name, gender, goals, activities and other onboarding answers |
@@ -167,6 +172,9 @@ All charts are hand-drawn with `CustomPainter`; there is no chart package.
 | `ConcentricRingsChart` | Nested ring stats |
 | `VerticalBarChart` | Weekly bars |
 
+EMG charts (effort timeline, per-rep bars, fatigue gauge, zones) are in
+`features/app/widgets/emg_charts.dart`, drawn the same way.
+
 ## Data models (`lib/data/models/`)
 
 | Model | Notes |
@@ -174,11 +182,11 @@ All charts are hand-drawn with `CustomPainter`; there is no chart package.
 | `UserProfile` | name, gender, goals, current/desired body shape, height, current/target weight, last workout recency, intensity, activities, `onboardingComplete`. JSON round-trips to Firestore. |
 | `onboarding_enums.dart` | `Gender`, `FitnessGoal`, `BodyShape`, `DesiredShape`, `WorkoutRecency`, `WorkoutIntensity`, `Activity` (each with label + icon) |
 | `TrainingPlan`, `PlannedSession` | Output of the plan engine for one week |
-| `ProgramDay`, `ProgramStage`, `DayStatus` | The 28-day timeline (done / active / upcoming) |
+| `ProgramDay`, `ProgramStage`, `DayStatus` | The 28-day timeline (done / active / upcoming; a day can be a rest day) |
 | `Workout`, `Exercise` | Library workouts and exercises (muscle group, modality, reps or duration) |
 | `AnalysisReport`, `MetricScore`, `DetectedIssue` | Parsed server result; `toJson`/`fromJson` for Firestore, including the overlay video reference |
 | `ChatMessage` | `toJson`/`fromJson` for the saved conversation |
-| `emg.dart` | `EmgExercise` (the 8 supported exercises, muscle, placement), `EmgLiveState` (session poll), `EmgSessionReport` (server report + Firestore JSON) |
+| `emg.dart` | `EmgExercise` (the 8 supported exercises, muscle, placement), `EmgSensorStatus`, `EmgLiveState` (session poll), `EmgSessionReport` (server report + Firestore JSON) |
 
 ## Persistence from the app's point of view
 
@@ -198,4 +206,7 @@ Full schema in [BACKEND.md](BACKEND.md).
   `OnboardingProvider.loadForCurrentUser()`; it would wipe plan progress via
   the proxy.
 - All completion logic goes through `PlanProvider._recordCompletion`.
-- The Analyze tab must never show a made-up result when the server is down.
+- The Analyze tab must never show a made-up result when the server is down, and a
+  clip the server could not score (`no_person`, `no_reps`) shows its message, not
+  a number.
+- Never write a second score threshold in a widget; use `score_colors.dart`.

@@ -52,7 +52,7 @@ class SelectableCard extends StatelessWidget {
               ? null
               : [
                   BoxShadow(
-                    color: const Color(0xFF1B2559).withValues(alpha: 0.06),
+                    color: AppColors.shadowTint.withValues(alpha: 0.06),
                     blurRadius: 16,
                     offset: const Offset(0, 7),
                   ),
@@ -107,7 +107,7 @@ class _Marker extends StatelessWidget {
       height: 24,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: selected ? AppColors.onbPrimary : const Color(0xFFEDEFF5),
+        color: selected ? AppColors.onbPrimary : AppColors.onbTrack,
       ),
       child: selected
           ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)

@@ -1,12 +1,15 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/score_colors.dart';
 import '../../../data/models/analysis.dart';
+import '../providers/analysis_provider.dart';
 import '../widgets/app_widgets.dart';
 import '../widgets/charts.dart';
 
@@ -22,7 +25,7 @@ class AnalysisReportScreen extends StatelessWidget {
         ? '${report.repCount} reps · '
         : (report.holdSeconds != null ? '${report.holdSeconds}s hold · ' : '');
     final text =
-        'My Fitify form analysis: $ex — $score/100 ($grade)\n$reps'
+        'My Fitify form analysis: $ex, $score/100 ($grade)\n$reps'
         'Analyzed with the Fitify AI Coach.';
     try {
       final files = <XFile>[];
@@ -31,14 +34,15 @@ class AnalysisReportScreen extends StatelessWidget {
       await SharePlus.instance.share(
         ShareParams(
           text: text,
-          subject: 'Fitify — $ex form analysis',
+          subject: 'Fitify: $ex form analysis',
           files: files.isEmpty ? null : files,
         ),
       );
     } catch (e) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Could not open share sheet: $e'),
+          content: const Text(
+              'Sharing is not available right now. Please try again.'),
           behavior: SnackBarBehavior.floating,
         ));
       }
@@ -69,7 +73,10 @@ class AnalysisReportScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scoreColor = _scoreColor(report.overallScore);
+    final tone = scoreColor(report.overallScore);
+    final analysis = context.watch<AnalysisProvider>();
+    final isBest = analysis.isPersonalBest(report);
+    final prevBest = isBest ? analysis.bestScoreBefore(report) : null;
     final hasSignal = report.angleSignal.length >= 2;
     final hasReps = report.romPerRep.isNotEmpty;
 
@@ -134,7 +141,7 @@ class AnalysisReportScreen extends StatelessWidget {
                     value: report.overallScore / 100,
                     size: 156,
                     stroke: 14,
-                    color: scoreColor,
+                    color: tone,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -144,7 +151,7 @@ class AnalysisReportScreen extends StatelessWidget {
                             style: AppTextStyles.display.copyWith(
                                 fontSize: 50,
                                 height: 1.0,
-                                color: scoreColor)),
+                                color: tone)),
                         Text('/ 100',
                             textAlign: TextAlign.center,
                             style: AppTextStyles.caption.copyWith(
@@ -157,23 +164,27 @@ class AnalysisReportScreen extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
                     decoration: BoxDecoration(
-                      color: scoreColor.withValues(alpha: 0.1),
+                      color: tone.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(20),
-                      border:
-                          Border.all(color: scoreColor.withValues(alpha: 0.25)),
+                      border: Border.all(color: tone.withValues(alpha: 0.25)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(_gradeIcon(report.overallScore),
-                            size: 14, color: scoreColor),
+                            size: 14, color: tone),
                         const SizedBox(width: 6),
                         Text(_grade(report.overallScore),
                             style: AppTextStyles.label
-                                .copyWith(color: scoreColor, fontSize: 13)),
+                                .copyWith(color: tone, fontSize: 13)),
                       ],
                     ),
                   ),
+                  // Only when there is a real earlier score to beat.
+                  if (isBest && prevBest != null) ...[
+                    const SizedBox(height: 10),
+                    _PersonalBestChip(gain: report.overallScore - prevBest),
+                  ],
                   if (_statBadges.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     // Equal-width 2-column grid so the left/right edges align and
@@ -302,13 +313,13 @@ class AnalysisReportScreen extends StatelessWidget {
                     (_) => RepBarChart(
                         values: report.tempoPerRep,
                         suffix: 's',
-                        color: const Color(0xFF3B82FF),
+                        color: AppColors.accent,
                         height: 240),
                   ),
                   child: RepBarChart(
                       values: report.tempoPerRep,
                       suffix: 's',
-                      color: const Color(0xFF3B82FF),
+                      color: AppColors.accent,
                       height: 140),
                 ),
               const SizedBox(height: 24),
@@ -368,17 +379,19 @@ class AnalysisReportScreen extends StatelessWidget {
     return '${m[d.month - 1]} ${d.day}, ${d.year}';
   }
 
+  // Bands line up with the colour rule: 60+ is green, so nothing green is
+  // ever labelled "Needs work".
   String _grade(int s) {
-    if (s >= 90) return 'Excellent form';
-    if (s >= 80) return 'Great — minor tweaks';
-    if (s >= 70) return 'Good — room to improve';
+    if (s >= 85) return 'Excellent form';
+    if (s >= 70) return 'Good, minor tweaks';
+    if (s >= 60) return 'Fair, room to improve';
     return 'Needs work';
   }
 
   IconData _gradeIcon(int s) {
-    if (s >= 90) return Icons.emoji_events_rounded;
-    if (s >= 80) return Icons.thumb_up_rounded;
-    if (s >= 70) return Icons.trending_up_rounded;
+    if (s >= 85) return Icons.emoji_events_rounded;
+    if (s >= 70) return Icons.thumb_up_rounded;
+    if (s >= 60) return Icons.trending_up_rounded;
     return Icons.fitness_center_rounded;
   }
 }
@@ -400,16 +413,24 @@ class _RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 44x44 tap target (Apple HIG minimum) around the 36px visual chip.
     return GestureDetector(
       onTap: onTap,
-      child: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: AppColors.surfaceElevated,
-          borderRadius: BorderRadius.circular(10),
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: 44,
+        height: 44,
+        child: Center(
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceElevated,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 16, color: color),
+          ),
         ),
-        child: Icon(icon, size: 16, color: color),
       ),
     );
   }
@@ -445,9 +466,13 @@ class _DetectedBadge extends StatelessWidget {
               )),
           Icon(exercise.icon, size: 13, color: AppColors.accent),
           const SizedBox(width: 4),
-          Text(exercise.label,
-              style: AppTextStyles.label
-                  .copyWith(color: AppColors.accent, fontSize: 13)),
+          Flexible(
+            child: Text(exercise.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.label
+                    .copyWith(color: AppColors.accent, fontSize: 13)),
+          ),
           if (confidence != null) ...[
             const SizedBox(width: 6),
             Container(
@@ -525,7 +550,7 @@ class _ChartCard extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Video section — overlay (skeleton+reps+angle HUD) or original
+// Video section: overlay (skeleton+reps+angle HUD) or original
 // ─────────────────────────────────────────────────────────────────────────────
 class _VideoSection extends StatelessWidget {
   const _VideoSection({
@@ -677,7 +702,10 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
 
   Future<void> _load() async {
     if (widget.isNetwork && !await _overlayReady()) {
-      if (mounted) setState(() => _error = 'Overlay not available');
+      if (mounted) {
+        setState(() => _error =
+            'The skeleton video is not ready on the analysis server.');
+      }
       return;
     }
     if (!mounted) return;
@@ -724,7 +752,9 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
   Widget build(BuildContext context) {
     if (_error != null) {
       return Container(
-        height: 200,
+        constraints: const BoxConstraints(minHeight: 200),
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
         decoration: BoxDecoration(
           color: AppColors.surfaceElevated,
           borderRadius: BorderRadius.circular(20),
@@ -738,6 +768,13 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
             const SizedBox(height: 8),
             Text('Could not load video',
                 style: AppTextStyles.label.copyWith(color: AppColors.danger)),
+            const SizedBox(height: 6),
+            Text(_error!,
+                textAlign: TextAlign.center,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.caption
+                    .copyWith(color: AppColors.textTertiary, fontSize: 12)),
           ],
         ),
       );
@@ -779,7 +816,11 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
                 ? _controller.pause()
                 : _controller.play();
           }),
-          child: ClipRRect(
+          // Cap the height so a tall portrait clip never fills the screen.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.55),
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: Stack(
               alignment: Alignment.center,
@@ -833,6 +874,7 @@ class _OverlayVideoPlayerState extends State<OverlayVideoPlayer> {
                 ),
               ],
             ),
+          ),
           ),
         ),
         const SizedBox(height: 10),
@@ -901,7 +943,7 @@ class _MetricBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = _scoreColor(metric.score);
+    final c = scoreColor(metric.score);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -944,6 +986,49 @@ class _MetricBar extends StatelessWidget {
   }
 }
 
-/// Score → color. 60+ reads as good (green); below 60 as a warning (orange).
-/// Presentation only — the score value itself is unchanged.
-Color _scoreColor(int s) => s >= 60 ? AppColors.success : AppColors.warning;
+// ─────────────────────────────────────────────────────────────────────────────
+// Personal best chip (shown under the grade when this is the user's top score)
+// ─────────────────────────────────────────────────────────────────────────────
+class _PersonalBestChip extends StatelessWidget {
+  const _PersonalBestChip({required this.gain});
+
+  /// Points over the previous best score for this exercise.
+  final int gain;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.accent;
+    final detail = gain > 0 ? '+$gain over your previous best' : null;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.emoji_events_rounded, size: 14, color: c),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: 'New personal best',
+                    style: AppTextStyles.label
+                        .copyWith(color: c, fontSize: 13)),
+                if (detail != null)
+                  TextSpan(
+                      text: '  $detail',
+                      style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textSecondary, fontSize: 12)),
+              ]),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

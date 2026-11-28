@@ -1,5 +1,5 @@
 """
-Fitify ML — Single-video inference demo (app-shaped).
+Fitify ML - Single-video inference demo (app-shaped).
 Predicts the exercise + confidence from one clip, and rejects low-confidence /
 non-front inputs the way the app should:
   - confidence < threshold  -> "exercise not recognized" / "film from the front"
@@ -39,14 +39,14 @@ def main(a):
 
     if conf < a.threshold:
         if flag == 1:
-            print(f"unclear angle — please film from the front "
+            print(f"unclear angle - please film from the front "
                   f"(best guess: {id_to_label[str(k)]} {conf:.2f})")
         else:
             print(f"exercise not recognized (top: {id_to_label[str(k)]} {conf:.2f})")
     else:
         print(f"{id_to_label[str(k)]}  |  confidence {conf:.2f}  |  angle {angle_name}")
         # The normalized (T,99) `feats` is exactly what the form-feedback module
-        # consumes next (hip-centered, torso-scaled) — pipe it straight through.
+        # consumes next (hip-centered, torso-scaled) - pipe it straight through.
 
 
 if __name__ == "__main__":

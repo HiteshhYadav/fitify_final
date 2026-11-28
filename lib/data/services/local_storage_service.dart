@@ -49,8 +49,11 @@ class LocalStorageService {
   // ---- User data (dual-write: local + Firestore) ----
 
   Future<void> saveProfile(UserProfile profile) async {
+    // Scope the key BEFORE any await: if the account changes while the prefs
+    // load, this write must still land under the uid that made it.
+    final key = _scoped(_profileBase);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_scoped(_profileBase), jsonEncode(profile.toJson()));
+    await prefs.setString(key, jsonEncode(profile.toJson()));
     await _firestore?.saveProfile(profile);
   }
 
@@ -58,22 +61,27 @@ class LocalStorageService {
   /// mid-onboarding doesn't lose progress. The full cloud write happens on
   /// completion via [saveProfile].
   Future<void> saveProfileLocal(UserProfile profile) async {
+    final key = _scoped(_profileBase);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_scoped(_profileBase), jsonEncode(profile.toJson()));
+    await prefs.setString(key, jsonEncode(profile.toJson()));
   }
 
   Future<UserProfile?> loadProfile() async {
+    // The key is fixed up front, with the same uid the cloud read uses. If the
+    // account switches while the read is in flight, the result is cached under
+    // the account it belongs to, never the one that signed in meanwhile.
+    final key = _scoped(_profileBase);
     // Try cloud first so data follows the user across devices/reinstalls.
     final cloud = await _firestore?.loadProfile();
     if (cloud != null) {
       // Cache locally (uid-scoped) so the next cold start is instant.
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_scoped(_profileBase), jsonEncode(cloud.toJson()));
+      await prefs.setString(key, jsonEncode(cloud.toJson()));
       return cloud;
     }
     // Fallback to this user's own local cache (offline / mid-onboarding).
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_scoped(_profileBase));
+    final raw = prefs.getString(key);
     if (raw == null) return null;
     try {
       return UserProfile.fromJson(jsonDecode(raw) as Map<String, dynamic>);
@@ -90,8 +98,9 @@ class LocalStorageService {
     required String workoutId,
     required Map<String, dynamic> session,
   }) async {
+    final key = _scoped(_planProgressBase);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_scoped(_planProgressBase), jsonEncode(progress));
+    await prefs.setString(key, jsonEncode(progress));
     await _firestore?.saveWorkoutCompletion(
       progress: progress,
       workoutId: workoutId,
@@ -110,20 +119,22 @@ class LocalStorageService {
   }
 
   Future<void> savePlanProgress(Map<String, dynamic> progress) async {
+    final key = _scoped(_planProgressBase);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_scoped(_planProgressBase), jsonEncode(progress));
+    await prefs.setString(key, jsonEncode(progress));
     await _firestore?.savePlanProgress(progress);
   }
 
   Future<Map<String, dynamic>?> loadPlanProgress() async {
+    final key = _scoped(_planProgressBase); // fixed before the cloud read
     final cloud = await _firestore?.loadPlanProgress();
     if (cloud != null) {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_scoped(_planProgressBase), jsonEncode(cloud));
+      await prefs.setString(key, jsonEncode(cloud));
       return cloud;
     }
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_scoped(_planProgressBase));
+    final raw = prefs.getString(key);
     if (raw == null) return null;
     try {
       return jsonDecode(raw) as Map<String, dynamic>;

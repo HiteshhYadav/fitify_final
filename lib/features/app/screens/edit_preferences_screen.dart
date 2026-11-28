@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../data/models/onboarding_enums.dart';
+import '../../../data/services/plan_engine.dart';
 import '../../onboarding/providers/onboarding_provider.dart';
+import '../providers/units_controller.dart';
 import '../widgets/app_widgets.dart';
 
 class EditPreferencesScreen extends StatefulWidget {
@@ -28,14 +31,38 @@ class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
   final List<FitnessGoal> _goals = [];
   final List<Activity> _activities = [];
 
+  // Body metrics are typed in the user's chosen units (Settings > Units) and
+  // stored in cm / kg. Imperial height is whole inches.
+  late final bool _imperial;
+  static const _kgPerLb = 0.45359237;
+  static const _cmPerIn = 2.54;
+  // Initial field text, so an untouched field keeps its exact stored value
+  // (converting to inches and back would otherwise round it).
+  late final String _heightInit;
+  late final String _currentInit;
+  late final String _targetInit;
+
+  bool _saving = false;
+
+  String _toHeightText(int? cm) => cm == null
+      ? ''
+      : (_imperial ? (cm / _cmPerIn).round() : cm).toString();
+  String _toWeightText(int? kg) => kg == null
+      ? ''
+      : (_imperial ? (kg / _kgPerLb).round() : kg).toString();
+
   @override
   void initState() {
     super.initState();
     final p = context.read<OnboardingProvider>().profile;
+    _imperial = context.read<UnitsController>().imperial;
+    _heightInit = _toHeightText(p.heightCm);
+    _currentInit = _toWeightText(p.currentWeightKg);
+    _targetInit = _toWeightText(p.targetWeightKg);
     _nameCtrl = TextEditingController(text: p.name ?? '');
-    _heightCtrl = TextEditingController(text: p.heightCm?.toString() ?? '');
-    _currentWeightCtrl = TextEditingController(text: p.currentWeightKg?.toString() ?? '');
-    _targetWeightCtrl = TextEditingController(text: p.targetWeightKg?.toString() ?? '');
+    _heightCtrl = TextEditingController(text: _heightInit);
+    _currentWeightCtrl = TextEditingController(text: _currentInit);
+    _targetWeightCtrl = TextEditingController(text: _targetInit);
     _gender = p.gender;
     _bodyShape = p.currentBodyShape;
     _desiredShape = p.desiredBodyShape;
@@ -54,39 +81,154 @@ class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
     super.dispose();
   }
 
-  void _save() {
+  void _snack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(msg), behavior: SnackBarBehavior.floating),
+    );
+  }
+
+  /// Parses a height field to cm. Null when empty or out of 100-250 cm.
+  /// [ok] is false only when the field has text that isn't valid.
+  ({int? cm, bool ok}) _parseHeight() {
+    final text = _heightCtrl.text.trim();
+    if (text.isEmpty) return (cm: null, ok: true);
+    if (text == _heightInit) {
+      return (cm: context.read<OnboardingProvider>().profile.heightCm, ok: true);
+    }
+    final v = int.tryParse(text);
+    if (v == null) return (cm: null, ok: false);
+    final cm = _imperial ? (v * _cmPerIn).round() : v;
+    return (cm: cm, ok: cm >= 100 && cm <= 250);
+  }
+
+  ({int? kg, bool ok}) _parseWeight(
+      TextEditingController ctrl, String init, int? stored) {
+    final text = ctrl.text.trim();
+    if (text.isEmpty) return (kg: null, ok: true);
+    if (text == init) return (kg: stored, ok: true);
+    final v = int.tryParse(text);
+    if (v == null) return (kg: null, ok: false);
+    final kg = _imperial ? (v * _kgPerLb).round() : v;
+    return (kg: kg, ok: kg >= 30 && kg <= 300);
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
     final name = _nameCtrl.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter your name.'),
-            behavior: SnackBarBehavior.floating),
-      );
+      _snack('Please enter your name.');
       return;
     }
     final onb = context.read<OnboardingProvider>();
-    onb.updateProfile(onb.profile.copyWith(
+    final stored = onb.profile;
+    final height = _parseHeight();
+    if (!height.ok) {
+      _snack(_imperial
+          ? 'Height must be between 40 and 98 inches.'
+          : 'Height must be between 100 and 250 cm.');
+      return;
+    }
+    final current = _parseWeight(
+        _currentWeightCtrl, _currentInit, stored.currentWeightKg);
+    final target =
+        _parseWeight(_targetWeightCtrl, _targetInit, stored.targetWeightKg);
+    if (!current.ok || !target.ok) {
+      _snack(_imperial
+          ? 'Weight must be between 66 and 661 lb.'
+          : 'Weight must be between 30 and 300 kg.');
+      return;
+    }
+
+    setState(() => _saving = true);
+    onb.updateProfile(stored.copyWith(
       name: name,
       gender: _gender,
       currentBodyShape: _bodyShape,
       desiredBodyShape: _desiredShape,
-      heightCm: int.tryParse(_heightCtrl.text),
-      currentWeightKg: int.tryParse(_currentWeightCtrl.text),
-      targetWeightKg: int.tryParse(_targetWeightCtrl.text),
+      heightCm: height.cm ?? stored.heightCm,
+      currentWeightKg: current.kg ?? stored.currentWeightKg,
+      targetWeightKg: target.kg ?? stored.targetWeightKg,
       lastWorkout: _recency,
       intensity: _intensity,
       goals: _goals,
       activities: _activities,
     ));
-    onb.finish();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Preferences saved.'),
-          behavior: SnackBarBehavior.floating),
-    );
+    try {
+      // The plan regenerates as soon as the profile updates; this awaits the
+      // device + cloud save. A slow network shouldn't trap the user here: the
+      // device copy is written first and the cloud write finishes later.
+      await onb.finish().timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Timeout or a failed cloud write: the change is applied and cached on
+      // this device either way.
+    }
+    if (!mounted) return;
+    _snack('Saved. Your upcoming workouts were updated.');
     Navigator.of(context).pop();
+  }
+
+  /// True when any field differs from what is saved on the profile.
+  bool get _hasUnsavedChanges {
+    final p = context.read<OnboardingProvider>().profile;
+    bool same<T>(List<T> a, List<T> b) =>
+        a.length == b.length && a.every(b.contains);
+    return _nameCtrl.text.trim() != (p.name ?? '').trim() ||
+        _heightCtrl.text.trim() != _heightInit ||
+        _currentWeightCtrl.text.trim() != _currentInit ||
+        _targetWeightCtrl.text.trim() != _targetInit ||
+        _gender != p.gender ||
+        _bodyShape != p.currentBodyShape ||
+        _desiredShape != p.desiredBodyShape ||
+        _recency != p.lastWorkout ||
+        _intensity != p.intensity ||
+        !same(_goals, p.goals) ||
+        !same(_activities, p.activities);
+  }
+
+  /// Back (button or system gesture): ask first when edits would be lost.
+  Future<void> _confirmLeave() async {
+    if (_saving) return;
+    if (!_hasUnsavedChanges) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final discard = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Discard changes?', style: AppTextStyles.title),
+        content: Text('Your edits have not been saved.',
+            style: AppTextStyles.body.copyWith(color: AppColors.textSecondary)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text('Keep editing',
+                  style: AppTextStyles.label
+                      .copyWith(color: AppColors.textSecondary))),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text('Discard',
+                  style: AppTextStyles.label.copyWith(color: AppColors.danger))),
+        ],
+      ),
+    );
+    if (discard == true && mounted) Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -97,36 +239,59 @@ class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
             // Header
             Row(
               children: [
-                GestureDetector(
-                  onTap: () => Navigator.of(context).pop(),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(10),
+                Semantics(
+                  button: true,
+                  label: 'Back',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _confirmLeave,
+                    // 44x44 hit area around the 36pt visual chip.
+                    child: SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceElevated,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(Icons.arrow_back_ios_new_rounded,
+                              size: 16, color: AppColors.textSecondary),
+                        ),
+                      ),
                     ),
-                    child: Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 16, color: AppColors.textSecondary),
                   ),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text('Edit Preferences',
                       style: AppTextStyles.heading),
                 ),
                 GestureDetector(
-                  onTap: _save,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _saving ? null : _save,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 8),
+                    constraints:
+                        const BoxConstraints(minWidth: 64, minHeight: 44),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(
                       color: AppColors.accent,
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Text('Save',
-                        style: AppTextStyles.label.copyWith(
-                            color: Colors.white, fontSize: 14)),
+                    child: _saving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white),
+                          )
+                        : Text('Save',
+                            style: AppTextStyles.label.copyWith(
+                                color: Colors.white, fontSize: 14)),
                   ),
                 ),
               ],
@@ -176,27 +341,31 @@ class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
               child: Column(
                 children: [
                   _AppField(
-                    label: 'Height',
+                    label: _imperial ? 'Height (inches)' : 'Height (cm)',
                     controller: _heightCtrl,
                     keyboardType: TextInputType.number,
                     icon: Icons.straighten_rounded,
-                    suffix: 'cm',
+                    suffix: _imperial ? 'in' : 'cm',
                   ),
                   _divider(),
                   _AppField(
-                    label: 'Current weight',
+                    label: _imperial
+                        ? 'Current weight (lb)'
+                        : 'Current weight (kg)',
                     controller: _currentWeightCtrl,
                     keyboardType: TextInputType.number,
                     icon: Icons.monitor_weight_outlined,
-                    suffix: 'kg',
+                    suffix: _imperial ? 'lb' : 'kg',
                   ),
                   _divider(),
                   _AppField(
-                    label: 'Target weight',
+                    label: _imperial
+                        ? 'Target weight (lb)'
+                        : 'Target weight (kg)',
                     controller: _targetWeightCtrl,
                     keyboardType: TextInputType.number,
                     icon: Icons.flag_outlined,
-                    suffix: 'kg',
+                    suffix: _imperial ? 'lb' : 'kg',
                   ),
                 ],
               ),
@@ -272,7 +441,7 @@ class _EditPreferencesScreenState extends State<EditPreferencesScreen> {
                                             ? AppColors.textPrimary
                                             : AppColors.textSecondary,
                                       )),
-                                  Text(wi.subtitle,
+                                  Text(PlanEngine.scheduleLine(wi, _recency),
                                       style: AppTextStyles.caption.copyWith(
                                           color: AppColors.textTertiary,
                                           fontSize: 11)),
@@ -390,6 +559,12 @@ class _AppField extends StatelessWidget {
             child: TextField(
               controller: controller,
               keyboardType: keyboardType,
+              inputFormatters: keyboardType == TextInputType.number
+                  ? [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(3),
+                    ]
+                  : null,
               textCapitalization: keyboardType == TextInputType.text
                   ? TextCapitalization.words
                   : TextCapitalization.none,

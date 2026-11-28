@@ -5,16 +5,20 @@ about the user; this adds the system prompt and calls Groq.
 
     POST /coach/chat  {"message", "history": [{"role", "text"}], "context"}
                       -> {"reply": "..."}, or 503 when Groq can't answer (the
-                      app then falls back to its offline replies)
+                      app then falls back to its offline replies), or 429 after
+                      20 messages in 10 minutes from one user
 
 The key comes from GROQ_API_KEY, or GROQ_API_KEY= in assets/.env for a laptop.
 """
 import json
 import os
+import threading
+import time
 import urllib.error
 import urllib.request
+from collections import deque
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, g, jsonify, request
 
 from server_auth import allow_browser, require_user
 
@@ -26,6 +30,8 @@ MODEL = os.environ.get("FITIFY_GROQ_MODEL", "openai/gpt-oss-120b")
 MAX_MESSAGE_CHARS = 2000
 MAX_CONTEXT_CHARS = 2000
 MAX_HISTORY = 10
+RATE_LIMIT = 20               # messages per user ...
+RATE_WINDOW_S = 600           # ... per 10 minutes, so one account can't drain the Groq quota
 
 SYSTEM_PROMPT = (
     'You are the in-app fitness coach for "Fitify". Talk like a real, warm '
@@ -41,6 +47,26 @@ SYSTEM_PROMPT = (
 
 coach_bp = Blueprint("coach", __name__)
 coach_bp.after_request(allow_browser)
+
+_recent = {}   # caller -> deque of request times inside the window
+_rate_lock = threading.Lock()
+
+
+def _retry_after(caller):
+    """Seconds until this caller may send again, or 0 (and the request is
+    counted). The caller is the uid; with login off, the phone's address."""
+    now = time.time()
+    with _rate_lock:
+        if len(_recent) > 1000:   # forget callers who have gone quiet
+            for k in [k for k, q in _recent.items() if not q or q[-1] < now - RATE_WINDOW_S]:
+                del _recent[k]
+        q = _recent.setdefault(caller, deque())
+        while q and q[0] < now - RATE_WINDOW_S:
+            q.popleft()
+        if len(q) >= RATE_LIMIT:
+            return max(1, int(q[0] + RATE_WINDOW_S - now) + 1)
+        q.append(now)
+        return 0
 
 
 def _groq_key():
@@ -64,6 +90,13 @@ def chat():
     message = str(j.get("message") or "").strip()[:MAX_MESSAGE_CHARS]
     if not message:
         return jsonify(error="empty message"), 400
+    wait = _retry_after(g.uid or request.remote_addr or "local")
+    if wait:
+        resp = jsonify(error="You're sending messages fast. Take a short breather "
+                             "and try again in a few minutes.",
+                       error_code="rate_limited", retry_after_s=wait)
+        resp.headers["Retry-After"] = str(wait)
+        return resp, 429
     key = _groq_key()
     if not key:
         return jsonify(error="coach not configured"), 503

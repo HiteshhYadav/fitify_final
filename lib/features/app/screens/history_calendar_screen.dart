@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../data/models/analysis.dart';
 import '../../../data/models/training_plan.dart';
+import '../providers/plan_provider.dart';
 
 class HistoryCalendarScreen extends StatefulWidget {
   const HistoryCalendarScreen({
@@ -58,16 +60,9 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
     final emptyCells = firstDay.weekday % 7;
     final totalCells = emptyCells + lastDay.day;
 
-    // Map completed dates
-    final completedWorkoutDates = <DateTime>{};
-    for (final stage in widget.program) {
-      for (final day in stage.days) {
-        if (day.status == DayStatus.done) {
-          final date = widget.startDate.add(Duration(days: day.day - 1));
-          completedWorkoutDates.add(DateTime(date.year, date.month, date.day));
-        }
-      }
-    }
+    // Real completions only: dates a workout was actually logged. A program
+    // day's "done" status also covers skipped past days, so it isn't used.
+    final plan = context.watch<PlanProvider>();
 
     final completedAnalysisDates = <DateTime>{};
     for (final r in widget.reports) {
@@ -157,7 +152,7 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                 final isToday = cellDateKey.year == now.year && cellDateKey.month == now.month && cellDateKey.day == now.day;
                 final isFuture = cellDateKey.isAfter(DateTime(now.year, now.month, now.day));
                 
-                final isWorkoutDone = completedWorkoutDates.contains(cellDateKey);
+                final isWorkoutDone = plan.completedOn(cellDateKey);
                 final isAnalysisDone = completedAnalysisDates.contains(cellDateKey);
                 final isDone = isWorkoutDone || isAnalysisDone;
 
@@ -168,6 +163,14 @@ class _HistoryCalendarScreenState extends State<HistoryCalendarScreen> {
                 if (isToday) {
                   bg = AppColors.textPrimary; // Solid black/white background matching screenshot
                   textCol = AppColors.surface;
+                  // Today is dark, so a finished session shows as a coloured ring.
+                  if (isDone) {
+                    border = Border.all(
+                        color: isWorkoutDone
+                            ? AppColors.accent
+                            : AppColors.success,
+                        width: 3);
+                  }
                 } else if (isDone) {
                   bg = isWorkoutDone ? AppColors.accent : AppColors.success;
                   textCol = Colors.white;

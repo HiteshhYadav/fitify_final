@@ -35,7 +35,7 @@ def writefile(path, content):
 cells = []
 
 cells.append(md(
-    "# Fitify — Pose-Landmark Exercise Classifier (Kaggle)\n"
+    "# Fitify - Pose-Landmark Exercise Classifier (Kaggle)\n"
     "\n"
     "Path B: BlazePose landmarks → normalized sequences → small temporal "
     "classifier (GRU / 1D-CNN). Self-contained: run top to bottom on a GPU "
@@ -91,7 +91,7 @@ cells.append(code(
     "ROOT_BTC   = '/kaggle/input/datasets/vishardmehta/fitify-private-dataset/verified_data/verified_data/data_btc_10s'\n"
     "ROOT_CRAWL = '/kaggle/input/datasets/vishardmehta/fitify-private-dataset/verified_data/verified_data/data_crawl_10s'\n"
     "assert os.path.isdir(ROOT_BTC) and os.path.isdir(ROOT_CRAWL), \\\n"
-    "    'paths wrong — run:  !find /kaggle/input -type d -name data_btc_10s -o -type d -name data_crawl_10s'\n"
+    "    'paths wrong - run:  !find /kaggle/input -type d -name data_btc_10s -o -type d -name data_crawl_10s'\n"
     "!python scripts/extract_landmarks.py --dataset \"$ROOT_BTC\" \"$ROOT_CRAWL\" \\\n"
     "    --num-frames 32 --vis-thresh 0.7 --min-brightness 50"
 ))
@@ -115,7 +115,7 @@ cells.append(code(
     "shutil.copy('checkpoints/fitify_pose.onnx', 'results/cnn/fitify_pose_cnn.onnx')"
 ))
 
-cells.append(md("## 6. Compare — confusion matrices, angle split, recommendation"))
+cells.append(md("## 6. Compare - confusion matrices, angle split, recommendation"))
 cells.append(code(
     "import numpy as np, json, matplotlib.pyplot as plt\n"
     "labels = [v for k, v in sorted(json.load(open('data/id_to_label.json')).items(), key=lambda x:int(x[0]))]\n"
@@ -152,7 +152,7 @@ cells.append(md(
     "Pick the model with the better **macro-F1** (read from the reports above); "
     "if GRU and CNN are within ~1%, ship the **CNN** (smaller + faster inference). "
     "The exported ONNX is in `results/<model>/`. Feed the same normalized 99-dim "
-    "landmark sequence to the form-feedback module — it's already hip-centered & "
+    "landmark sequence to the form-feedback module - it's already hip-centered & "
     "torso-scaled."
 ))
 

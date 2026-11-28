@@ -6,7 +6,7 @@ import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import '../theme/app_colors.dart';
 
 /// Real shader-based "liquid glass" panel (Apple-style lensing/refraction) for
-/// HERO surfaces only — the This-Week card, the tab dock, the chat composer,
+/// HERO surfaces only: the This-Week card, the tab dock, the chat composer,
 /// the upload box. Heavier than [GlassSurface]; never put it in a scrolling
 /// list. Needs Impeller (default on iOS) and an [AmbientBackground] behind it.
 class LiquidPanel extends StatelessWidget {
@@ -52,7 +52,7 @@ class LiquidPanel extends StatelessWidget {
           BoxShadow(
             color: dark
                 ? Colors.black.withValues(alpha: 0.45)
-                : const Color(0xFF1B2559).withValues(alpha: 0.12),
+                : AppColors.shadowTint.withValues(alpha: 0.12),
             blurRadius: dark ? 20 : 26,
             offset: const Offset(0, 12),
           ),
@@ -66,7 +66,7 @@ class LiquidPanel extends StatelessWidget {
 /// The everyday card surface used across the app (lists, rows, tiles).
 ///
 /// DARK: a sleek, solid near-black card with a hairline border + a faint top
-/// sheen — NO backdrop blur (the background is pure black, so a blur would only
+/// sheen, and NO backdrop blur (the background is pure black, so a blur would only
 /// cost GPU and muddy the card into grey). This is the "black, not grey" look.
 ///
 /// LIGHT: a genuine frosted-glass pane (backdrop blur + translucent white) that
@@ -102,7 +102,7 @@ class GlassSurface extends StatelessWidget {
     return AppColors.isDark ? _buildDark() : _buildLight();
   }
 
-  // Solid near-black card — cheap, crisp, matches the reference.
+  // Solid near-black card: cheap, crisp, matches the reference.
   Widget _buildDark() {
     final base = tint;
     final topFill = base ?? const Color(0xFF181A20);
@@ -175,7 +175,7 @@ class GlassSurface extends StatelessWidget {
               borderRadius: BorderRadius.circular(radius),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF1B2559).withValues(alpha: 0.10),
+                  color: AppColors.shadowTint.withValues(alpha: 0.10),
                   blurRadius: 30,
                   offset: const Offset(0, 12),
                 ),
@@ -235,16 +235,25 @@ class GlassSurface extends StatelessWidget {
 
 /// Background behind every screen.
 ///
-/// LIGHT: soft drifting colour blobs — the "liquid" the glass refracts.
+/// LIGHT: soft drifting colour blobs, the "liquid" the glass refracts.
 /// DARK: pure near-black (no blobs) so cards read as clean black/glass instead
 /// of muddy grey, exactly like the reference. Also far cheaper to paint.
+///
+/// [forceLight] always paints the light version on the onboarding background,
+/// whatever the saved theme. Onboarding uses it: its text is always-light
+/// `onb*` colours, so a dark background would make it unreadable.
 class AmbientBackground extends StatelessWidget {
-  const AmbientBackground({super.key, required this.child});
+  const AmbientBackground({
+    super.key,
+    required this.child,
+    this.forceLight = false,
+  });
   final Widget child;
+  final bool forceLight;
 
   @override
   Widget build(BuildContext context) {
-    if (AppColors.isDark) {
+    if (AppColors.isDark && !forceLight) {
       return Stack(
         children: [
           Positioned.fill(child: ColoredBox(color: AppColors.background)),
@@ -252,12 +261,13 @@ class AmbientBackground extends StatelessWidget {
         ],
       );
     }
+    final base = forceLight ? AppColors.onbBackground : AppColors.background;
     // Kept subtle: strong blobs sit behind translucent glass and text, and
     // every extra point of saturation costs foreground contrast.
     const a = 0.30;
     return Stack(
       children: [
-        Positioned.fill(child: ColoredBox(color: AppColors.background)),
+        Positioned.fill(child: ColoredBox(color: base)),
         Positioned(top: -120, left: -100, child: _Blob(const Color(0xFF7DA7FF), 340, a)),
         Positioned(top: 160, right: -140, child: _Blob(const Color(0xFFC9B8FF), 320, a)),
         Positioned(bottom: -80, left: -60, child: _Blob(const Color(0xFF9FE8C9), 300, a)),

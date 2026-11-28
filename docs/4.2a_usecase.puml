@@ -1,5 +1,5 @@
 @startuml Fitify_UseCase
-title Fitify — Use Case Diagram
+title Fitify: Use Case Diagram
 
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12

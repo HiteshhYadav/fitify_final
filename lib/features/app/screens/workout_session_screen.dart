@@ -24,7 +24,6 @@ class WorkoutSessionScreen extends StatefulWidget {
 
 class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     with SingleTickerProviderStateMixin {
-  static const _restSeconds = 15;
 
   late final AnimationController _pulse;
   Timer? _timer;
@@ -33,7 +32,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   bool _paused = false;
   int _remaining = 0;
   // Guards against the timer (or a second Skip tap) re-entering _finish while
-  // the completion is still being written — that double-fire is what left the
+  // the completion is still being written: that double-fire is what left the
   // provider in an inconsistent state.
   bool _finishing = false;
 
@@ -79,9 +78,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   /// was the last exercise, i.e. the workout is over.
   bool _advance() {
     if (_index >= _exercises.length - 1) return true;
+    _paused = false; // a pause belongs to the move it was pressed on
     _index++;
     _resting = true;
-    _remaining = _restSeconds;
+    _remaining = widget.workout.restSeconds;
     return false;
   }
 
@@ -95,6 +95,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   void _previous() {
     if (_index == 0 && !_resting) return;
     setState(() {
+      _paused = false;
       if (_resting) {
         _resting = false;
       } else if (_index > 0) {
@@ -113,7 +114,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     // Await the write BEFORE navigating so Home is already rebuilt with this
     // day completed by the time it becomes visible. The provider updates its
     // in-memory state + timeline synchronously inside this call; the await is
-    // for durability. Capped so a slow cloud write can never hang the UI —
+    // for durability. Capped so a slow cloud write can never hang the UI;
     // local persistence has landed well before that.
     await plan
         .markCompleteById(widget.workout.id, performed: widget.workout)
@@ -143,12 +144,20 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
     );
     if (!mounted) return;
     // Leave BOTH the session and the finished day's detail page, then land on
-    // Home — never back on the workout that was just completed.
+    // Home, never back on the workout that was just completed.
     Navigator.of(context).popUntil((r) => r.isFirst);
     MainShell.requestTab(MainShell.homeTab);
   }
 
+  bool _exitAsked = false; // one exit dialog at a time
+
   Future<void> _exit() async {
+    if (_finishing || _exitAsked) return;
+    _exitAsked = true;
+    // Freeze the clock while the dialog is open, so a move can't run out (and
+    // finish the workout) behind it.
+    final wasPaused = _paused;
+    setState(() => _paused = true);
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -170,6 +179,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         ],
       ),
     );
+    _exitAsked = false;
+    if (mounted && leave != true) setState(() => _paused = wasPaused);
+    // Navigator.pop is not blocked by the PopScope below, so this leaves.
     if (leave == true && mounted) {
       _timer?.cancel();
       Navigator.of(context).pop();
@@ -190,7 +202,14 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   Widget build(BuildContext context) {
     final total = _exercises.length;
     final progress = (_index + (_resting ? 1 : 0)) / total;
-    return Scaffold(
+    // Swipe-back and Android back go through the same "Exit workout?"
+    // confirmation as the X, so a session is never silently abandoned.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _exit();
+      },
+      child: Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: Padding(
@@ -199,9 +218,10 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
             children: [
               Row(
                 children: [
-                  GestureDetector(
-                      onTap: _exit,
-                      child: const Icon(Icons.close_rounded, size: 26)),
+                  IconButton(
+                      tooltip: 'Exit workout',
+                      onPressed: _exit,
+                      icon: const Icon(Icons.close_rounded, size: 26)),
                   const SizedBox(width: 14),
                   Expanded(
                     child: ClipRRect(
@@ -225,6 +245,7 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -241,7 +262,8 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         // Animation placeholder (a real GIF/Lottie would render here).
         Container(
           width: double.infinity,
-          height: 220,
+          // Shorter on small phones so the move, target and next-up line fit.
+          height: (MediaQuery.sizeOf(context).height * 0.26).clamp(120.0, 220.0),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               colors: [Color(0xFFEAF1FF), Color(0xFFF4F5FA)],
@@ -318,6 +340,9 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
   }
 
   Widget _controls() {
+    // Rep-based moves have no clock to pause, so the main button marks the
+    // set done and moves on (the same advance as Skip, which stays beside it).
+    final repDone = !_resting && !_paused && !_current.isTimed;
     return Row(
       children: [
         Expanded(
@@ -330,12 +355,20 @@ class _WorkoutSessionScreenState extends State<WorkoutSessionScreen>
         Expanded(
           flex: 2,
           child: GradientButton(
-            label: _paused ? 'Resume' : (_resting ? 'Skip Rest' : 'Pause'),
-            icon: _paused
-                ? Icons.play_arrow_rounded
-                : (_resting ? Icons.fast_forward_rounded : Icons.pause_rounded),
+            label: repDone
+                ? 'Done'
+                : (_paused ? 'Resume' : (_resting ? 'Skip Rest' : 'Pause')),
+            icon: repDone
+                ? Icons.check_rounded
+                : _paused
+                    ? Icons.play_arrow_rounded
+                    : (_resting
+                        ? Icons.fast_forward_rounded
+                        : Icons.pause_rounded),
             onPressed: () {
-              if (_resting) {
+              if (repDone) {
+                _skip();
+              } else if (_resting) {
                 setState(() {
                   _resting = false;
                   _setupCurrent();

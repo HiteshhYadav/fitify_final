@@ -315,7 +315,7 @@ class _RadarPainter extends CustomPainter {
   bool shouldRepaint(covariant _RadarPainter old) => old.t != t;
 }
 
-/// Horizontal gradient bars – one per metric. Great for side-by-side comparison.
+/// Horizontal gradient bars: one per metric. Great for side-by-side comparison.
 class HorizontalBarChart extends StatelessWidget {
   const HorizontalBarChart({
     super.key,
@@ -505,7 +505,7 @@ class _SignalPainter extends CustomPainter {
       canvas.drawLine(Offset(0, gy), Offset(size.width, gy), grid);
     }
 
-    // reference (target) line — dashed
+    // reference (target) line, dashed
     if (reference != null) {
       final ry = y(reference!);
       final dash = Paint()
@@ -668,7 +668,7 @@ class RepBarChart extends StatelessWidget {
   }
 }
 
-/// Concentric rings – each metric is a ring arc at increasing radii.
+/// Concentric rings: each metric is a ring arc at increasing radii.
 class ConcentricRingsChart extends StatelessWidget {
   const ConcentricRingsChart({
     super.key,
@@ -784,7 +784,7 @@ class _ConcentricRingsPainter extends CustomPainter {
   bool shouldRepaint(covariant _ConcentricRingsPainter old) => old.t != t;
 }
 
-/// Vertical gradient bars – one per metric with labels along the bottom.
+/// Vertical gradient bars: one per metric with labels along the bottom.
 class VerticalBarChart extends StatelessWidget {
   const VerticalBarChart({
     super.key,

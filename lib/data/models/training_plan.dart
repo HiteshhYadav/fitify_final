@@ -1,7 +1,11 @@
 import 'workout.dart';
 
-/// A single scheduled training day produced by the [PlanEngine].
+/// A single scheduled training day produced by the [PlanEngine], or the
+/// optional recovery session offered on a rest day ([isRecovery]).
 class PlannedSession {
+  /// [focus] of the light rest-day session from `PlanEngine.recoverySession`.
+  static const recoveryFocus = 'Recovery';
+
   final String id;
   final String title;
   final String focus; // e.g. "Full Body", "Push", "Legs & Core"
@@ -9,7 +13,7 @@ class PlannedSession {
   final int restSeconds;
   final Difficulty difficulty;
 
-  /// 1 = Monday … 7 = Sunday. Drives "today's session" selection.
+  /// 1 = Monday ... 7 = Sunday. Drives "today's session" selection.
   final int weekday;
 
   const PlannedSession({
@@ -24,15 +28,11 @@ class PlannedSession {
 
   int get exerciseCount => exercises.length;
 
+  /// True for a rest day's optional stretching session (not part of the split).
+  bool get isRecovery => focus == recoveryFocus;
+
   /// Rough duration: per-exercise work + rest between moves.
-  int get estMinutes {
-    var seconds = 0;
-    for (final e in exercises) {
-      seconds += e.isTimed ? e.durationSec! : (e.reps ?? 12) * 3;
-      seconds += restSeconds;
-    }
-    return (seconds / 60).ceil().clamp(5, 90);
-  }
+  int get estMinutes => Workout.estimateMinutes(exercises, restSeconds);
 
   /// Rough calorie estimate (~8 kcal/min bodyweight average).
   int get estCalories => (estMinutes * 8).round();
@@ -41,6 +41,7 @@ class PlannedSession {
         'Push' || 'Pull' || 'Upper Body' => WorkoutCategory.muscleGain,
         'Legs' || 'Lower Body' => WorkoutCategory.strength,
         'Core & Cardio' => WorkoutCategory.cardio,
+        recoveryFocus => WorkoutCategory.stretching,
         _ => WorkoutCategory.fullBody,
       };
 
@@ -54,6 +55,7 @@ class PlannedSession {
         minutes: estMinutes,
         calories: estCalories,
         exercises: exercises,
+        restSeconds: restSeconds,
       );
 }
 
@@ -72,7 +74,7 @@ class TrainingPlan {
 
   int get sessionsPerWeek => sessions.length;
 
-  /// The session scheduled for [weekday] (1–7), or null on a rest day.
+  /// The session scheduled for [weekday] (1-7), or null on a rest day.
   PlannedSession? sessionForWeekday(int weekday) {
     for (final s in sessions) {
       if (s.weekday == weekday) return s;
@@ -95,12 +97,16 @@ class TrainingPlan {
   bool isTrainingDay(int weekday) => sessionForWeekday(weekday) != null;
 }
 
-/// Where a program day sits relative to today.
-enum DayStatus { done, active, upcoming }
+/// Where a program day sits relative to today. [rest] is a scheduled day off
+/// (its weekday has no session in the split): it is never active and never
+/// done, whatever the date. Its [ProgramDay.session] is an optional recovery
+/// session the user may still do.
+enum DayStatus { done, active, upcoming, rest }
 
-/// One day in the multi-week program timeline shown on Home (Day 1 … Day 28).
+/// One day in the multi-week program timeline shown on Home (Day 1 ... Day 28).
 class ProgramDay {
   final int day; // 1-based day number across the whole program
+  /// The training session, or on a rest day the optional recovery session.
   final PlannedSession session;
   final DayStatus status;
 
@@ -109,9 +115,11 @@ class ProgramDay {
     required this.session,
     required this.status,
   });
+
+  bool get isRest => status == DayStatus.rest;
 }
 
-/// A block of program days (e.g. "Stage 1: Muscle Awakening — 7 days").
+/// A block of program days (e.g. "Stage 1: Muscle Awakening, 7 days").
 class ProgramStage {
   final int index; // 0-based
   final String name;
@@ -123,6 +131,9 @@ class ProgramStage {
     required this.days,
   });
 
-  int get total => days.length;
+  /// Training days in this stage (rest days excluded), so "doneCount/total"
+  /// can reach 100%.
+  int get total => days.where((d) => !d.isRest).length;
+  int get restCount => days.where((d) => d.isRest).length;
   int get doneCount => days.where((d) => d.status == DayStatus.done).length;
 }

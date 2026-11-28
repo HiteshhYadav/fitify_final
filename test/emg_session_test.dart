@@ -1,6 +1,10 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fitify/data/models/emg.dart';
 import 'package:fitify/data/services/emg_insights.dart';
+import 'package:fitify/features/app/widgets/emg_charts.dart';
 
 /// Shape of a finished session as scripts/emg_receiver.py returns it.
 Map<String, dynamic> serverReport({
@@ -28,6 +32,11 @@ Map<String, dynamic> serverReport({
       'mdf_times': [1.0, 2.0],
       'mdf_hz': [150.0, 140.0],
       'zones': {'rest': 17.6, 'light': 0.5, 'moderate': 8.3, 'hard': 3.6},
+      'artifacts': [
+        {'start_s': 4.95, 'end_s': 5.05},
+        {'start_s': 12.0, 'end_s': 12.25},
+      ],
+      'artifact_s': 0.35,
     };
 
 void main() {
@@ -123,5 +132,90 @@ void main() {
     }
     expect(EmgExercise.fromSlug('russian twist'), isNull);
     expect(EmgExercise.plank.kind, EmgKind.hold);
+  });
+
+  test('rejected stretches survive parsing and the Firestore round-trip', () {
+    final r = EmgSessionReport.fromServer(serverReport());
+    expect(r.artifacts.length, 2);
+    expect(r.artifactSeconds, closeTo(0.35, 1e-9));
+    final back = EmgSessionReport.fromJson(r.toJson());
+    expect(back.artifacts.length, 2);
+    expect(back.artifacts.last.start, 12.0);
+    // Older saved sessions have no artifacts field.
+    final old = Map<String, dynamic>.from(r.toJson())..remove('artifacts');
+    expect(EmgSessionReport.fromJson(old).artifacts, isEmpty);
+  });
+
+  test('live trace carries its fixed window length', () {
+    final s = EmgLiveState.fromJson({
+      'id': 'x',
+      'phase': 'recording',
+      'trace': [1.0, 2.0],
+      'trace_hz': 20,
+      'trace_window_s': 8,
+    });
+    expect(s.traceWindowPoints, 160);
+    // Servers that predate the field still give a sensible window.
+    final legacy = EmgLiveState.fromJson(
+        {'id': 'x', 'phase': 'recording', 'trace': [1.0]});
+    expect(legacy.traceWindowPoints, 160);
+  });
+
+  test('chart helpers: round gridlines, stable axis top, peak-keeping thinning',
+      () {
+    expect(niceTicks(0, 100, 5), [0, 25, 50, 75, 100]);
+    expect(niceTicks(0, 100, 3), [0, 50, 100]);
+    expect(niceTicks(0, 75, 4), [0, 25, 50, 75]);
+    expect(niceCeil(83, floor: 80), 100);
+    expect(niceCeil(10, floor: 80), 100);
+    expect(niceCeil(230, floor: 80), 250);
+
+    // 1000 points with a single narrow peak: thinning keeps the peak.
+    final pts = [
+      for (var i = 0; i < 1000; i++)
+        Offset(i.toDouble(), i == 503 ? 0 : 100 + math.sin(i / 7)),
+    ];
+    final thin = lttb(pts, 100);
+    expect(thin.length, 100);
+    expect(thin.first, pts.first);
+    expect(thin.last, pts.last);
+    expect(thin.map((p) => p.dy).reduce(math.min), 0);
+    for (var i = 1; i < thin.length; i++) {
+      expect(thin[i].dx, greaterThan(thin[i - 1].dx));
+    }
+  });
+
+  testWidgets('line chart paints a long series, gaps and a short live window',
+      (tester) async {
+    final long = [for (var i = 0; i < 1800; i++) 40 + 40 * math.sin(i / 11)];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              EmgLineChart(
+                values: long,
+                minY: 0,
+                maxY: 100,
+                gaps: const [(0.2, 0.25)],
+                bands: const [(0.5, 0.6)],
+                yLabel: (v) => '${v.round()}%',
+                xStartLabel: '0s',
+                xEndLabel: '90s',
+              ),
+              EmgLineChart(
+                values: const [0, 0, 3, 40, 80, 60],
+                minY: 0,
+                maxY: 100,
+                windowLength: 160,
+                liveDot: true,
+              ),
+              const EmgLineChart(values: []),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 }

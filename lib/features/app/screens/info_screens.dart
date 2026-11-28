@@ -23,11 +23,24 @@ class _InfoScaffold extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  GestureDetector(
-                    onTap: () => Navigator.of(context).pop(),
-                    child: const Icon(Icons.arrow_back_ios_new_rounded, size: 22),
+                  Semantics(
+                    button: true,
+                    label: 'Back',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => Navigator.of(context).pop(),
+                      // 44x44 hit area; glyph kept flush with the list edge.
+                      child: const SizedBox(
+                        width: 44,
+                        height: 44,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Icon(Icons.arrow_back_ios_new_rounded,
+                              size: 22),
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(width: 16),
                   Text(title, style: AppTextStyles.heading),
                 ],
               ),
@@ -48,9 +61,10 @@ class HelpFaqScreen extends StatelessWidget {
   static const _faqs = <(String, String)>[
     (
       'How does the video analysis work?',
-      'Pick an exercise, then upload or record a clip. Fitify tracks your body '
-          'with on-device pose estimation, counts your reps, and scores your form '
-          'on depth, range of motion and stability — then gives you tips to improve.'
+      'Upload or record a clip of your set. Fitify finds your body with pose '
+          'estimation, works out which exercise it is, counts your reps, and '
+          'scores your form on depth, range of motion and stability, then gives '
+          'you tips to improve.'
     ),
     (
       'Which exercises are supported?',
@@ -65,13 +79,14 @@ class HelpFaqScreen extends StatelessWidget {
     ),
     (
       'Is my workout plan personalized?',
-      'Yes. Your plan is built from your onboarding answers — goal, experience, '
-          'how often you train and what you enjoy — and it progresses week to week.'
+      'Yes. Your plan is built from your onboarding answers (goal, experience, '
+          'how often you train and what you enjoy), and it progresses week to week.'
     ),
     (
       'Is my data private?',
-      'Everything you enter is stored on your device. Videos are only used to '
-          'produce your form report. See the Privacy Policy for details.'
+      'Your profile, plan and reports are saved to your own Fitify account and '
+          'only you can read them. Videos are only used to produce your form '
+          'report. See the Privacy Policy for details.'
     ),
   ];
 
@@ -163,15 +178,15 @@ class PrivacyPolicyScreen extends StatelessWidget {
   static const _sections = <(String, String)>[
     (
       'What we store',
-      'Your profile (goal, body metrics, preferences), your generated plan '
-          'progress, and your analysis reports are saved locally on your device '
-          'using secure app storage.'
+      'Your profile (goal, body metrics, preferences), your plan progress, '
+          'your analysis reports and your coach chat are saved to your Fitify '
+          'account, with a copy cached on this device. Only you can read them.'
     ),
     (
       'Your videos',
-      'Clips you upload or record are used only to generate your form report. '
-          'They are processed for pose estimation and are not sold or shared with '
-          'third parties.'
+      'Clips you upload or record are sent to the Fitify analysis server and '
+          'used only to generate your form report. They are processed for pose '
+          'estimation and are not sold or shared with third parties.'
     ),
     (
       'AI coach',
@@ -186,8 +201,9 @@ class PrivacyPolicyScreen extends StatelessWidget {
     ),
     (
       'Your control',
-      'You can clear your data at any time from the app. Removing the app '
-          'deletes all locally stored information.'
+      'You can change your profile answers at any time in Settings, under '
+          'Edit Preferences. Removing the app deletes the copy stored on this '
+          'device; your account data stays with your account.'
     ),
   ];
 
@@ -229,7 +245,6 @@ class SubscriptionScreen extends StatelessWidget {
     'Full progress history & trends',
     'Advanced plan personalization',
     'Priority AI coach responses',
-    'EMG muscle monitoring (coming soon)',
   ];
 
   @override
@@ -271,11 +286,7 @@ class SubscriptionScreen extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF3B82FF), Color(0xFF2563FF)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            gradient: AppColors.accentGradient,
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
@@ -323,11 +334,11 @@ class SubscriptionScreen extends StatelessWidget {
               GradientButton(
                 label: 'Go Premium · \$4.99/mo',
                 gradient: const LinearGradient(
-                    colors: [Colors.white, Color(0xFFEFF3FF)]),
+                    colors: [Colors.white, AppColors.onbCardSelected]),
                 textColor: AppColors.accent,
                 onPressed: () {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                    content: Text('Premium is a demo — billing not enabled.'),
+                    content: Text('Premium is a demo: billing is not enabled.'),
                     behavior: SnackBarBehavior.floating,
                   ));
                 },

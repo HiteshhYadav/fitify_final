@@ -46,7 +46,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Arm Circles',
-      description: 'Small to large circles in both directions — opens the shoulder.',
+      description: 'Small to large circles in both directions, opens the shoulder.',
       durationSec: 30,
       icon: Icons.loop_rounded,
       muscle: MuscleGroup.shoulders,
@@ -62,7 +62,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Skipping in Place',
-      description: 'Light skip rhythm — gets the heart rate up gently.',
+      description: 'Light skip rhythm, gets the heart rate up gently.',
       durationSec: 45,
       icon: Icons.directions_run_rounded,
       muscle: MuscleGroup.cardio,
@@ -98,7 +98,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Plank Jacks',
-      description: 'From a plank, jump feet wide and back — combines core and cardio.',
+      description: 'From a plank, jump feet wide and back, combines core and cardio.',
       durationSec: 30,
       icon: Icons.airline_seat_flat_rounded,
       muscle: MuscleGroup.core,
@@ -122,7 +122,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Tuck Jumps',
-      description: 'Jump and drive knees to chest at the top — maximum power.',
+      description: 'Jump and drive knees to chest at the top, maximum power.',
       reps: 8,
       icon: Icons.bolt_rounded,
       muscle: MuscleGroup.cardio,
@@ -146,7 +146,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Lateral Burpees',
-      description: 'Burpee with a lateral jump at the top — full-body explosive.',
+      description: 'Burpee with a lateral jump at the top, full-body explosive.',
       reps: 8,
       icon: Icons.local_fire_department_rounded,
       muscle: MuscleGroup.cardio,
@@ -154,7 +154,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'High-Low Plank',
-      description: 'Alternate between forearm and straight-arm plank — steady core.',
+      description: 'Alternate between forearm and straight-arm plank, steady core.',
       reps: 16,
       icon: Icons.swap_vert_rounded,
       muscle: MuscleGroup.core,
@@ -162,7 +162,7 @@ class ExerciseCatalog {
     ),
 
     // ═══════════════════════════════════════════════════════════════
-    //  LEGS / GLUTES — BODYWEIGHT
+    //  LEGS / GLUTES - BODYWEIGHT
     // ═══════════════════════════════════════════════════════════════
     Exercise(
       name: 'Bodyweight Squats',
@@ -174,7 +174,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Sumo Squats',
-      description: 'Wide stance, toes out — targets inner thighs and glutes.',
+      description: 'Wide stance, toes out, targets inner thighs and glutes.',
       reps: 15,
       icon: Icons.airline_seat_legroom_reduced_rounded,
       muscle: MuscleGroup.glutes,
@@ -198,7 +198,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Bulgarian Split Squat',
-      description: 'Rear foot elevated, front leg does the work — great single-leg strength.',
+      description: 'Rear foot elevated, front leg does the work, great single-leg strength.',
       reps: 12,
       icon: Icons.airline_seat_legroom_reduced_rounded,
       muscle: MuscleGroup.legs,
@@ -222,7 +222,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Donkey Kicks',
-      description: 'On all fours, kick one heel toward the ceiling — squeeze the glute.',
+      description: 'On all fours, kick one heel toward the ceiling, squeeze the glute.',
       reps: 16,
       icon: Icons.pets_rounded,
       muscle: MuscleGroup.glutes,
@@ -230,7 +230,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Fire Hydrants',
-      description: 'Rotate the knee out to the side — targets hips and outer glutes.',
+      description: 'Rotate the knee out to the side, targets hips and outer glutes.',
       reps: 16,
       icon: Icons.rotate_right_rounded,
       muscle: MuscleGroup.glutes,
@@ -262,7 +262,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Curtsy Lunges',
-      description: 'Cross one leg behind and squat — targets glutes and outer thigh.',
+      description: 'Cross one leg behind and squat, targets glutes and outer thigh.',
       reps: 16,
       icon: Icons.directions_walk_rounded,
       muscle: MuscleGroup.glutes,
@@ -270,7 +270,7 @@ class ExerciseCatalog {
     ),
 
     // ═══════════════════════════════════════════════════════════════
-    //  CHEST / PUSH — BODYWEIGHT
+    //  CHEST / PUSH - BODYWEIGHT
     // ═══════════════════════════════════════════════════════════════
     Exercise(
       name: 'Push-ups',
@@ -282,7 +282,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Incline Push-ups',
-      description: 'Hands on a raised surface — easier path to full push-ups.',
+      description: 'Hands on a raised surface, easier path to full push-ups.',
       reps: 14,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.chest,
@@ -290,7 +290,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Decline Push-ups',
-      description: 'Feet elevated — shifts emphasis to upper chest and shoulders.',
+      description: 'Feet elevated, shifts emphasis to upper chest and shoulders.',
       reps: 10,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.chest,
@@ -298,7 +298,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Wide Push-ups',
-      description: 'Hands wider than shoulders — loads the outer chest.',
+      description: 'Hands wider than shoulders, loads the outer chest.',
       reps: 12,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.chest,
@@ -306,7 +306,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Diamond Push-ups',
-      description: 'Hands form a diamond under the chest — heavy tricep focus.',
+      description: 'Hands form a diamond under the chest, heavy tricep focus.',
       reps: 10,
       icon: Icons.diamond_rounded,
       muscle: MuscleGroup.arms,
@@ -314,7 +314,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Pike Push-ups',
-      description: 'Hips high, lower the crown of your head — shoulder press motion.',
+      description: 'Hips high, lower the crown of your head, shoulder press motion.',
       reps: 10,
       icon: Icons.change_history_rounded,
       muscle: MuscleGroup.shoulders,
@@ -330,7 +330,7 @@ class ExerciseCatalog {
     ),
 
     // ═══════════════════════════════════════════════════════════════
-    //  BACK / PULL — BODYWEIGHT
+    //  BACK / PULL - BODYWEIGHT
     // ═══════════════════════════════════════════════════════════════
     Exercise(
       name: 'Superman Hold',
@@ -358,7 +358,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Inchworm',
-      description: 'Walk hands out to a plank, then back — decompresses the spine.',
+      description: 'Walk hands out to a plank, then back, decompresses the spine.',
       reps: 8,
       icon: Icons.linear_scale_rounded,
       muscle: MuscleGroup.back,
@@ -366,7 +366,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Bear Crawl',
-      description: 'Crawl forward and back — builds shoulder stability and core.',
+      description: 'Crawl forward and back, builds shoulder stability and core.',
       durationSec: 30,
       icon: Icons.directions_walk_rounded,
       muscle: MuscleGroup.back,
@@ -374,7 +374,7 @@ class ExerciseCatalog {
     ),
 
     // ═══════════════════════════════════════════════════════════════
-    //  CORE — BODYWEIGHT
+    //  CORE - BODYWEIGHT
     // ═══════════════════════════════════════════════════════════════
     Exercise(
       name: 'Plank Hold',
@@ -426,7 +426,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Hollow Body Hold',
-      description: 'Lower back pressed to the floor, arms and legs hovering — strong anti-extension.',
+      description: 'Lower back pressed to the floor, arms and legs hovering, strong anti-extension.',
       durationSec: 30,
       icon: Icons.airline_seat_flat_rounded,
       muscle: MuscleGroup.core,
@@ -458,11 +458,11 @@ class ExerciseCatalog {
     ),
 
     // ═══════════════════════════════════════════════════════════════
-    //  DUMBBELL — UPPER BODY
+    //  DUMBBELL - UPPER BODY
     // ═══════════════════════════════════════════════════════════════
     Exercise(
       name: 'Dumbbell Curl',
-      description: 'Supinate the wrist as you curl — full bicep contraction at the top.',
+      description: 'Supinate the wrist as you curl, full bicep contraction at the top.',
       reps: 12,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.arms,
@@ -470,7 +470,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Hammer Curl',
-      description: 'Neutral grip curl — builds the brachialis and forearm.',
+      description: 'Neutral grip curl, builds the brachialis and forearm.',
       reps: 12,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.arms,
@@ -486,7 +486,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Dumbbell Shoulder Press',
-      description: 'Press dumbbells from ear height to overhead — full shoulder activation.',
+      description: 'Press dumbbells from ear height to overhead, full shoulder activation.',
       reps: 10,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.shoulders,
@@ -510,7 +510,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Arnold Press',
-      description: 'Rotate palms outward as you press up — hits all three deltoid heads.',
+      description: 'Rotate palms outward as you press up, hits all three deltoid heads.',
       reps: 10,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.shoulders,
@@ -526,7 +526,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Dumbbell Chest Fly',
-      description: 'Wide arc down and back up — stretches and loads the chest.',
+      description: 'Wide arc down and back up, stretches and loads the chest.',
       reps: 12,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.chest,
@@ -534,7 +534,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Dumbbell Row',
-      description: 'Brace on a bench, row the dumbbell to your hip — pure lat pull.',
+      description: 'Brace on a bench, row the dumbbell to your hip for a pure lat pull.',
       reps: 12,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.back,
@@ -550,11 +550,11 @@ class ExerciseCatalog {
     ),
 
     // ═══════════════════════════════════════════════════════════════
-    //  DUMBBELL — LOWER BODY
+    //  DUMBBELL - LOWER BODY
     // ═══════════════════════════════════════════════════════════════
     Exercise(
       name: 'Goblet Squat',
-      description: 'Hold one dumbbell at your chest, squat deep — keeps the torso tall.',
+      description: 'Hold one dumbbell at your chest, squat deep, keeps the torso tall.',
       reps: 12,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.legs,
@@ -578,7 +578,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Dumbbell Deadlift',
-      description: 'Hinge and drive the floor away — full posterior chain activation.',
+      description: 'Hinge and drive the floor away, full posterior chain activation.',
       reps: 10,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.fullBody,
@@ -597,7 +597,7 @@ class ExerciseCatalog {
     //  YOGA / MOBILITY / STRETCH
     // ═══════════════════════════════════════════════════════════════
     Exercise(
-      name: 'Cat–Cow Flow',
+      name: 'Cat-Cow Flow',
       description: 'Alternate arching and rounding the spine with your breath.',
       durationSec: 40,
       icon: Icons.self_improvement_rounded,
@@ -606,7 +606,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'World\'s Greatest Stretch',
-      description: 'Lunge, rotate, open the chest — a full-body mobility reset.',
+      description: 'Lunge, rotate, open the chest, a full-body mobility reset.',
       durationSec: 40,
       icon: Icons.accessibility_new_rounded,
       muscle: MuscleGroup.mobility,
@@ -614,7 +614,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Hip Circles',
-      description: 'Large slow circles — lubricates the hip joint and loosens the hip flexors.',
+      description: 'Large slow circles, lubricates the hip joint and loosens the hip flexors.',
       durationSec: 30,
       icon: Icons.rotate_right_rounded,
       muscle: MuscleGroup.mobility,
@@ -622,7 +622,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Hip Flexor Stretch',
-      description: 'Low lunge, sink the hips forward and hold — essential for desk workers.',
+      description: 'Low lunge, sink the hips forward and hold, essential for desk workers.',
       durationSec: 40,
       icon: Icons.accessibility_rounded,
       muscle: MuscleGroup.mobility,
@@ -638,7 +638,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Pigeon Pose',
-      description: 'Front shin across the mat, sink the hips — deep glute and hip opener.',
+      description: 'Front shin across the mat, sink the hips, deep glute and hip opener.',
       durationSec: 45,
       icon: Icons.self_improvement_rounded,
       muscle: MuscleGroup.glutes,
@@ -662,7 +662,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Warrior I',
-      description: 'Front knee bent, back leg straight, arms overhead — strong and grounded.',
+      description: 'Front knee bent, back leg straight, arms overhead, strong and grounded.',
       durationSec: 30,
       icon: Icons.accessibility_new_rounded,
       muscle: MuscleGroup.legs,
@@ -670,7 +670,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Warrior II',
-      description: 'Arms extended at shoulder height, open hips — builds leg endurance.',
+      description: 'Arms extended at shoulder height, open hips, builds leg endurance.',
       durationSec: 30,
       icon: Icons.accessibility_new_rounded,
       muscle: MuscleGroup.legs,
@@ -678,7 +678,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Tree Pose',
-      description: 'Balance on one foot, press foot to inner thigh — builds focus and stability.',
+      description: 'Balance on one foot, press foot to inner thigh, builds focus and stability.',
       durationSec: 30,
       icon: Icons.park_rounded,
       muscle: MuscleGroup.mobility,
@@ -686,7 +686,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Spinal Twist',
-      description: 'Seated rotation — decompresses vertebrae and loosens the thoracic spine.',
+      description: 'Seated rotation, decompresses vertebrae and loosens the thoracic spine.',
       durationSec: 30,
       icon: Icons.sync_alt_rounded,
       muscle: MuscleGroup.back,
@@ -694,7 +694,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Thread the Needle',
-      description: 'On all fours, thread one arm under — rotational shoulder and upper-back release.',
+      description: 'On all fours, thread one arm under, rotational shoulder and upper-back release.',
       durationSec: 30,
       icon: Icons.loop_rounded,
       muscle: MuscleGroup.back,
@@ -718,7 +718,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Lizard Pose',
-      description: 'Deep hip flexor and groin opener — hold and breathe into the stretch.',
+      description: 'Deep hip flexor and groin opener, hold and breathe into the stretch.',
       durationSec: 40,
       icon: Icons.self_improvement_rounded,
       muscle: MuscleGroup.mobility,
@@ -726,7 +726,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Neck Rolls',
-      description: 'Slow, controlled ear-to-shoulder tilts — releases upper-trap tension.',
+      description: 'Slow, controlled ear-to-shoulder tilts, releases upper-trap tension.',
       durationSec: 30,
       icon: Icons.rotate_right_rounded,
       muscle: MuscleGroup.mobility,
@@ -734,7 +734,7 @@ class ExerciseCatalog {
     ),
     Exercise(
       name: 'Shoulder Cross-Body Stretch',
-      description: 'Bring one arm across the chest and hold — rear-delt and shoulder capsule.',
+      description: 'Bring one arm across the chest and hold, rear-delt and shoulder capsule.',
       durationSec: 30,
       icon: Icons.swap_horiz_rounded,
       muscle: MuscleGroup.shoulders,

@@ -9,7 +9,7 @@ the team's working notes. For the reasoning behind each choice, see
 Build an AI virtual fitness trainer that helps people train safely without a
 human trainer: personalised plans, form feedback from video, and a coach that
 knows the user. The working title also includes muscle-signal (EMG) analysis,
-planned as a hardware module.
+which is now a working hardware module.
 
 Fitify is a **guided-workout plus post-workout video analysis** app. It is not
 a live camera coach that gives real-time feedback during a set.
@@ -116,15 +116,55 @@ a live camera coach that gives real-time feedback during a set.
 - This documentation set: a shorter README, and the `docs/`
   guides, so anyone joining can understand and run the project quickly.
 
+### Late October 2026: EMG built
+
+- **EMG firmware and receiver (30 October).** ESP32 firmware
+  (`hardware/fitify_emg/`): a 2000 Hz timer-driven sampler, a USB bench-test mode
+  and a Wi-Fi mode that streams raw samples with a running index. On the server,
+  `scripts/emg_receiver.py` and `models/emg_signal.py` filter the signal
+  (DC, 50 Hz notch, envelope), and `hardware/BUILD_GUIDE.md` was written for
+  people new to electronics.
+- **EMG sessions in the app (30 October).** A Muscle Monitoring screen and timed
+  sessions (relax, squeeze to calibrate, record 30/60/90 s) for 8 exercises, with
+  a report (effort, reps or hold time, fatigue, zones) saved per user in
+  Firestore. Android emulator support and a repo cleanup landed in the same step.
+
+### November 2026: hosting, release and polish
+
+- **Multi-account fixes (7 November):** two accounts on one device keep
+  separate data, and the duplicate name prompt was fixed.
+- **Server auth, Docker, Caddy and AWS (7 to 17 November).** The server moved to
+  Waitress with background analysis jobs (score first, overlay after), a Firebase
+  login check without a service account (`scripts/server_auth.py`), and a Groq
+  proxy so the key no longer ships in the app. The `Dockerfile` and `deploy/`
+  (Docker Compose plus Caddy HTTPS) put it on an AWS EC2 machine in Mumbai; the
+  live deployment is written up in [DEPLOYMENT.md](DEPLOYMENT.md).
+- **Release APK (7 November).** Release signing, and the server address set at
+  build time with `--dart-define=FITIFY_SERVER`.
+- **Promo film and tutorial video (16 and 18 November).** An animated promo
+  (`docs/Fitify_Promo_Film.html`) and a 48-second tutorial video built from real
+  app recordings (`docs/Fitify_Tutorial.mp4`).
+- **Sensor on battery (22 November).** The sensor can post to the hosted server
+  over HTTPS with a device key, or find a laptop server by itself through a UDP
+  broadcast, so no laptop or re-flash is needed at a demo.
+- **Final audit and polish pass (late November).** A multi-agent audit of the
+  code and docs led to: rest days in the 28-day program (with the streak
+  surviving them), a personal-best marker on analysis reports, one score-colour
+  helper, server hardening (EMG sessions per owner, clips with no person or no
+  reps fail instead of getting a score, a limit on queued clips, a coach rate
+  limit, a memory cap on the container), UI and UX fixes, and this documentation
+  update.
+
 ## Where things stand
 
 | Area | State |
 |---|---|
 | Auth, onboarding, per-user data | Done |
 | Plan engine, 28-day timeline, sessions, streaks | Done |
-| Video analysis for 12 exercises | Done (needs the local server) |
-| AI coach | Done (online with key, offline without) |
+| Video analysis for 12 exercises | Done (local or hosted server) |
+| AI coach | Done (online through the server's key, offline without) |
 | Academic documents and diagrams | Done |
-| EMG module | Hardware chosen; build not started |
+| EMG module | Done end to end with one sensor, 8 exercises |
+| Hosted server and release APK | Done (AWS, Docker, Caddy HTTPS) |
 
 Next steps are in [ROADMAP.md](ROADMAP.md).

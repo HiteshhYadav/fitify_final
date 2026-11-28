@@ -9,6 +9,11 @@ import '../../../data/services/emg_insights.dart';
 /// Charts for EMG muscle monitoring, drawn to feel like Apple Health:
 /// thin rounded lines, monotone smoothing (no overshoot, so a relaxed muscle
 /// stays a flat line on 0), a soft fade-out fill and hairline gridlines.
+///
+/// The server sends an already smoothed envelope (20 to 25 points a second).
+/// Long series are thinned to about one point per two pixels with LTTB, which
+/// keeps every peak (averaging would flatten the reps). Axes are fixed by the
+/// caller, with round-number gridlines, so nothing rescales between frames.
 
 const double _lineWidth = 1.75;
 
@@ -20,6 +25,12 @@ Color effortZoneColor(EffortZone z) => switch (z) {
   EffortZone.moderate => AppColors.warning,
   EffortZone.hard => AppColors.danger,
 };
+
+/// The zone colour for TEXT (numbers, labels). The rest colour is a faint
+/// 35% grey made for fills, which is unreadable as text, so text in the rest
+/// zone uses the normal secondary text colour instead.
+Color effortZoneTextColor(EffortZone z) =>
+    z == EffortZone.rest ? AppColors.textSecondary : effortZoneColor(z);
 
 Color fatigueColor(FatigueLevel l) => switch (l) {
   FatigueLevel.none => AppColors.success,
@@ -47,8 +58,13 @@ class EmgScrollBehavior extends MaterialScrollBehavior {
 /// Smooth line chart with a fixed or automatic y range.
 ///
 /// [bands] shades x-ranges (fractions 0..1), e.g. each contraction.
+/// [gaps] shades x-ranges (fractions 0..1) where the signal was rejected
+/// (clipping, cable knocks, lost packets); the line is bridged across them.
 /// [trend] overlays a dashed least-squares trend line (fatigue chart).
 /// [liveDot] marks the newest point (live session trace).
+/// [windowLength] is the number of points a full window holds: a shorter
+/// series is right-aligned at a fixed spacing, so a live trace scrolls in from
+/// the right instead of stretching across the chart as it fills.
 class EmgLineChart extends StatelessWidget {
   const EmgLineChart({
     super.key,
@@ -58,8 +74,10 @@ class EmgLineChart extends StatelessWidget {
     this.height = 160,
     this.color,
     this.bands = const [],
+    this.gaps = const [],
     this.trend = false,
     this.liveDot = false,
+    this.windowLength,
     this.yLabel,
     this.xStartLabel,
     this.xEndLabel,
@@ -71,8 +89,10 @@ class EmgLineChart extends StatelessWidget {
   final double height;
   final Color? color;
   final List<(double, double)> bands;
+  final List<(double, double)> gaps;
   final bool trend;
   final bool liveDot;
+  final int? windowLength;
   final String Function(double v)? yLabel; // right-hand grid labels
   final String? xStartLabel;
   final String? xEndLabel;
@@ -93,8 +113,11 @@ class EmgLineChart extends StatelessWidget {
               color: color ?? AppColors.accent,
               grid: AppColors.textTertiary,
               bands: bands,
+              gaps: gaps,
+              gapColor: AppColors.warning,
               trend: trend,
               liveDot: liveDot,
+              windowLength: windowLength,
               yLabel: yLabel,
               labelStyle: AppTextStyles.caption.copyWith(
                 fontSize: 10.5,
@@ -131,8 +154,11 @@ class _LinePainter extends CustomPainter {
     required this.color,
     required this.grid,
     required this.bands,
+    required this.gaps,
+    required this.gapColor,
     required this.trend,
     required this.liveDot,
+    required this.windowLength,
     required this.yLabel,
     required this.labelStyle,
   });
@@ -143,14 +169,17 @@ class _LinePainter extends CustomPainter {
   final Color color;
   final Color grid;
   final List<(double, double)> bands;
+  final List<(double, double)> gaps;
+  final Color gapColor;
   final bool trend;
   final bool liveDot;
+  final int? windowLength;
   final String Function(double v)? yLabel;
   final TextStyle labelStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final labelW = yLabel == null ? 0.0 : 34.0;
+    final labelW = yLabel == null ? 0.0 : 38.0;
     final plot = Rect.fromLTWH(0, 6, size.width - labelW, size.height - 12);
 
     final dataLo = values.isEmpty ? 0.0 : values.reduce(math.min);
@@ -164,12 +193,13 @@ class _LinePainter extends CustomPainter {
     double y(double v) =>
         plot.bottom - ((v.clamp(lo, hi) - lo) / (hi - lo)) * plot.height;
 
-    // Hairline grid: bottom, middle, top.
+    // Hairline grid on round numbers (0, 25, 50 ... or 0, 50, 100), as many
+    // lines as fit the height; the same lines every frame.
     final gridPaint = Paint()
       ..color = grid.withValues(alpha: 0.16)
       ..strokeWidth = 0.6;
-    for (var i = 0; i <= 2; i++) {
-      final v = lo + (hi - lo) * i / 2;
+    final maxTicks = (plot.height / 34).floor().clamp(2, 5);
+    for (final v in niceTicks(lo, hi, maxTicks)) {
       final gy = y(v);
       canvas.drawLine(Offset(plot.left, gy), Offset(plot.right, gy), gridPaint);
       if (yLabel != null) {
@@ -179,6 +209,21 @@ class _LinePainter extends CustomPainter {
         )..layout();
         tp.paint(canvas, Offset(plot.right + 6, gy - tp.height / 2));
       }
+    }
+
+    // Rejected stretches of signal (drawn under everything else).
+    final gapPaint = Paint()..color = gapColor.withValues(alpha: 0.14);
+    for (final (a, b) in gaps) {
+      final r = Rect.fromLTRB(
+        plot.left + plot.width * a.clamp(0.0, 1.0),
+        plot.top,
+        math.max(
+          plot.left + plot.width * b.clamp(0.0, 1.0),
+          plot.left + plot.width * a.clamp(0.0, 1.0) + 2,
+        ),
+        plot.bottom,
+      );
+      canvas.drawRect(r, gapPaint);
     }
 
     // Shaded bands (contractions).
@@ -198,10 +243,14 @@ class _LinePainter extends CustomPainter {
 
     if (values.length < 2) return;
     final n = values.length;
-    final pts = [
-      for (var i = 0; i < n; i++)
-        Offset(plot.left + plot.width * i / (n - 1), y(values[i])),
-    ];
+    // Fixed spacing when a window length is given (live scrolling), else the
+    // series spans the full width.
+    final slots = math.max(windowLength ?? n, n);
+    double x(int i) =>
+        plot.right - plot.width * (n - 1 - i) / math.max(1, slots - 1);
+    var pts = [for (var i = 0; i < n; i++) Offset(x(i), y(values[i]))];
+    final target = math.max(24, (plot.width / 2).round());
+    if (pts.length > target) pts = lttb(pts, target);
     final line = monotonePath(pts);
 
     final fill = Path.from(line)
@@ -266,27 +315,92 @@ class _LinePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LinePainter old) =>
       !identical(old.values, values) ||
+      old.minY != minY ||
       old.maxY != maxY ||
       old.color != color ||
-      old.bands != bands;
+      old.grid != grid ||
+      old.bands != bands ||
+      old.gaps != gaps ||
+      old.gapColor != gapColor ||
+      old.windowLength != windowLength ||
+      old.trend != trend ||
+      old.liveDot != liveDot ||
+      old.yLabel != yLabel ||
+      old.labelStyle != labelStyle;
 }
 
-/// Averages [values] down to at most [maxPoints] for display, so a long
-/// session reads as one clean line instead of a dense scribble.
-List<double> thinForDisplay(List<double> values, {int maxPoints = 160}) {
-  if (values.length <= maxPoints) return values;
-  final out = <double>[];
-  final step = values.length / maxPoints;
-  for (var i = 0; i < maxPoints; i++) {
-    final a = (i * step).floor();
-    final b = math.max(a + 1, ((i + 1) * step).floor());
-    var sum = 0.0;
-    for (var k = a; k < b; k++) {
-      sum += values[k];
+/// Largest-Triangle-Three-Buckets: thins [p] (x ascending) to [count] points
+/// that keep the shape of the line, in particular every peak and valley, so a
+/// long recording reads as one clean curve without losing the reps.
+List<Offset> lttb(List<Offset> p, int count) {
+  final n = p.length;
+  if (count >= n || count < 3) return p;
+  final out = <Offset>[p.first];
+  final every = (n - 2) / (count - 2);
+  var a = 0;
+  for (var i = 0; i < count - 2; i++) {
+    // Average of the next bucket is the third corner of the triangle.
+    final nextStart = ((i + 1) * every).floor() + 1;
+    final nextEnd = math.min(((i + 2) * every).floor() + 1, n);
+    var ax = 0.0, ay = 0.0;
+    for (var k = nextStart; k < nextEnd; k++) {
+      ax += p[k].dx;
+      ay += p[k].dy;
     }
-    out.add(sum / (b - a));
+    final len = math.max(1, nextEnd - nextStart);
+    ax /= len;
+    ay /= len;
+    final start = (i * every).floor() + 1;
+    final end = math.min(((i + 1) * every).floor() + 1, n - 1);
+    var best = -1.0;
+    var pick = start;
+    for (var k = start; k < end; k++) {
+      final area =
+          ((p[a].dx - ax) * (p[k].dy - p[a].dy) -
+                  (p[a].dx - p[k].dx) * (ay - p[a].dy))
+              .abs();
+      if (area > best) {
+        best = area;
+        pick = k;
+      }
+    }
+    out.add(p[pick]);
+    a = pick;
   }
+  out.add(p.last);
   return out;
+}
+
+/// Round-number gridline values between [lo] and [hi] (1, 2, 2.5, 5 times a
+/// power of ten), at most [maxTicks] of them, always including [lo] when it is
+/// itself a round number.
+List<double> niceTicks(double lo, double hi, int maxTicks) {
+  if (!(hi > lo) || maxTicks < 2) return [lo, hi];
+  final raw = (hi - lo) / (maxTicks - 1);
+  final mag = math.pow(10, (math.log(raw) / math.ln10).floor()).toDouble();
+  var step = mag * 10;
+  for (final m in const [1, 2, 2.5, 5, 10]) {
+    if (mag * m >= raw - 1e-9) {
+      step = mag * m;
+      break;
+    }
+  }
+  final out = <double>[];
+  for (var v = (lo / step).ceil() * step; v <= hi + step * 1e-6; v += step) {
+    out.add(double.parse(v.toStringAsFixed(6)));
+  }
+  return out.length < 2 ? [lo, hi] : out;
+}
+
+/// Smallest "nice" axis top (1, 2, 2.5, 5 times a power of ten) at or above
+/// [v], never below [floor]. Used to give live charts a stable y-axis.
+double niceCeil(double v, {double floor = 1}) {
+  final x = math.max(v, floor);
+  final mag = math.pow(10, (math.log(x) / math.ln10).floor()).toDouble();
+  for (final m in const [1, 2, 2.5, 5, 10]) {
+    if (mag * m >= x - 1e-9) return mag * m;
+  }
+  return mag * 10;
 }
 
 /// Monotone cubic (Fritsch-Carlson) path through [p]: smooth like a spline
@@ -415,7 +529,10 @@ class _RingPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _RingPainter old) =>
-      old.progress != progress || old.color != color;
+      old.progress != progress ||
+      old.color != color ||
+      old.track != track ||
+      old.stroke != stroke;
 }
 
 /// Thin rounded bars, one per rep, on a fixed 0..100+ scale, coloured by

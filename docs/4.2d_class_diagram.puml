@@ -1,5 +1,5 @@
 @startuml Fitify_ClassDiagram
-title Fitify — Core Domain Model
+title Fitify: Core Domain Model
 
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12

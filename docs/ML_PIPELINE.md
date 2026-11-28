@@ -210,78 +210,130 @@ Bad clips now get the right label with honestly low confidence.
 
 ## 8. Form scoring (`models/form_metrics.py`)
 
-Pure NumPy (plus SciPy peak finding). Works on the same pixel-space landmarks,
-using 2-D image-plane joint angles so numbers match what the overlay shows.
+NumPy plus SciPy (peak finding, smoothing). Works on the same pixel-space
+landmarks, using 2-D image-plane joint angles so numbers match what the overlay
+shows. The offline check is `scripts/test_form_metrics.py` (synthetic clips, no
+video needed): `.venv312/bin/python scripts/test_form_metrics.py`.
 
 ### Per-exercise configuration
 
 Each exercise defines the three joints whose angle drives a rep (angle measured
 at the middle joint), whether a rep bottoms out at a low or high angle, the
-target angle for full range, and the resting angle.
+target angle for full range, the resting angle, and how fast a controlled rep is.
 
-| Exercise | Joints (vertex in middle) | Active | Target | Rest |
-|---|---|---|---|---|
-| squat | hip - knee - ankle | low | 90 | 170 |
-| push-up | shoulder - elbow - wrist | low | 90 | 165 |
-| hammer curl | shoulder - elbow - wrist | low | 55 | 160 |
-| pull up | shoulder - elbow - wrist | low | 70 | 165 |
-| shoulder press | hip - shoulder - elbow | high | 160 | 80 |
-| lateral raise | hip - shoulder - elbow | high | 85 | 20 |
-| leg raises | shoulder - hip - knee | low | 95 | 170 |
-| hip thrust | shoulder - hip - knee | high | 170 | 120 |
-| deadlift | shoulder - hip - knee | low | 95 | 170 |
-| romanian deadlift | shoulder - hip - knee | low | 110 | 170 |
-| plank | shoulder - hip - ankle | hold | 180 | - |
-| russian twist | wrist offset from hips | twist | - | - |
+| Exercise | Joints (vertex in middle) | Active | Target | Rest | Controlled rep |
+|---|---|---|---|---|---|
+| squat | hip - knee - ankle | low | 90 | 170 | 2.4 s |
+| push-up | shoulder - elbow - wrist | low | 90 | 165 | 1.6 s |
+| hammer curl | shoulder - elbow - wrist | low | 55 | 160 | 2.2 s |
+| pull up | shoulder - elbow - wrist | low | 65 | 165 | 2.0 s |
+| shoulder press | hip - shoulder - elbow | high | 160 | 80 | 2.0 s |
+| lateral raise | hip - shoulder - elbow | high | 85 | 20 | 2.0 s |
+| leg raises | shoulder - hip - knee | low | 95 | 170 | 2.0 s |
+| hip thrust | shoulder - hip - knee | high | 170 | 120 | 2.0 s |
+| deadlift | shoulder - hip - knee | low | 95 | 170 | 2.4 s |
+| romanian deadlift | shoulder - hip - knee | low | 110 | 170 | 2.6 s |
+| plank | shoulder - hip - ankle | hold | 180 | - | - |
+| russian twist | wrist offset from hips | twist | - | - | - |
 
-### Signal and rep counting
+### Signal (what is measured)
 
-1. Compute the angle per frame for the left and right side (only where all three
-   joints have visibility of at least 0.4), interpolate gaps, smooth with a
-   7-frame moving average, and average the two sides.
-2. Count reps with an **adaptive hysteresis state machine**: thresholds come
-   from the clip's own 5th and 95th percentile angles, so it adapts to how deep
-   a given person goes. A rep becomes "active" once the angle gets within 30%
-   of the range from its deepest point, tracks the most extreme angle reached,
-   and closes once the angle comes back within 30% of the resting end. Less
-   than 8 degrees of total movement means no reps.
+1. Angle per frame for the left and right side. A joint under 0.4 visibility is
+   treated as unseen (not guessed).
+2. Tracking glitches are removed: a frame more than 30 degrees away from its
+   neighbours is dropped, and for exercises where both limbs move together a
+   frame where left and right disagree by more than 45 degrees is resolved in
+   favour of the clearly more visible side (or dropped if neither is).
+3. The two sides are fused **weighted by visibility** (squared, so a barely
+   visible limb gets almost no vote), after aligning them by their median
+   offset, so the signal does not jump when one limb leaves the picture. An
+   occluded far arm no longer drags the near arm's angle.
+4. Gaps are interpolated, then smoothed with a 3-point median and a quadratic
+   Savitzky-Golay filter (about 0.5 s window). The old moving average padded the
+   clip edges with zeros, which invented a fake rep at the start and end of every
+   clip; that is gone.
 
-### Metrics and the score (rep exercises)
+### Rep counting
 
-| Metric | How |
-|---|---|
-| ROM per rep | `|rest - extreme| / |rest - target|`, capped at 120% |
-| Consistency | Standard deviation of ROM across reps |
-| Symmetry | Left vs right angle gap at each rep's extreme, **only when both sides have visibility of at least 0.6**; otherwise not scored |
-| Tempo | Seconds per rep |
+SciPy peak detection on the signal. A rep is a clear excursion toward the active
+end of the range:
 
-**Form score = ROM (up to 55) + consistency (up to 25) + symmetry (up to 20).**
-When symmetry cannot be judged (filmed side-on), it gets the full 20 so the user
-is not penalised for the camera angle. This fixed a real bug where side-filmed
-push-ups were flagged as lopsided because the far arm was hidden.
+- it must be at least about 10 degrees, or 22% of the exercise's real range, and
+  at least 40% of the typical rep in the clip, so wobble never counts but partial
+  reps still do (and are graded as partial);
+- reps must be at least 0.6 s apart;
+- a rep cut by the start or end of the clip is kept only if at least half of its
+  approach or return was seen; reps living mostly on interpolated frames are
+  dropped;
+- hammer curls, presses and lateral raises are counted per arm and merged when
+  both arms peak together, so alternating and one-arm sets count correctly.
 
-Tips are generated from the same numbers: depth cue under 85% ROM, consistency
-cue over 0.18 spread, balance cue over 14 degrees, slow-down cue under 1 s per
-rep, and a note when symmetry was not scored.
+Less than 8 degrees of total movement means no reps. The server then fails the
+job with `no_reps`; the CLI exits with the same message.
+
+### Score (rep exercises)
+
+Five sub-scores, each 0 to 1 with a smooth curve (no cliffs), combined as a
+weighted average. Reps are weighted by how well they were tracked.
+
+| Sub-score | Weight | What it measures |
+|---|---|---|
+| Depth | 55 | Per-rep range reached vs the target. 92% of the range or better is full credit, 80% scores about 0.8, 50% about 0.3. Lateral raise also loses a little for going past shoulder height |
+| Consistency | 15 | Spread of rep depth (65%) and of rep time (35%). Needs 3 or more reps, otherwise not scored |
+| Lockout | 10 | How close the start/finish position gets to a full reset, after an exercise-specific tolerance |
+| Tempo | 10 | Full rep time against the controlled-rep time in the table |
+| Symmetry | 10 | Left vs right angle gap at the end of each rep, 4 degrees of free slack |
+
+A sub-score that cannot be judged is left out and the rest are re-weighted, so
+nobody gets a free 20 points (or a penalty) for something that was not measured.
+Symmetry is judged only when the exercise is two-sided, both limbs are at least
+0.6 visible, the camera sees both sides (shoulder width at least 0.45 of torso
+length, so not filmed side-on) and the two signals move together. A clean set
+lands in the 90s, uneven or partial sets land clearly lower; the same clip always
+gives the same score and 2 degrees of landmark jitter moves it by about a point.
+
+Extra result fields (additive, the app ignores them): `sub_scores`,
+`tracking_quality` (mean visibility of the reps), `rep_durations`,
+`partial_reps`. `tempos` / `avg_tempo` keep their old meaning (time spent in the
+working half of a rep, about half of `rep_durations`) so the server's tempo
+radar is unchanged.
+
+### Tips
+
+Generated from the same numbers and kept short: the worst two or three weak
+sub-scores quote what was measured ("about 78% of full range, around 106
+degrees, aim for 90"), plus notes for partial reps, fewer than 3 reps, a front
+view on squat/deadlift (depth is hard to see), reps too quick for the video's
+frame rate, and low tracking quality.
 
 ### Plank (hold)
 
-Finds the longest continuous segment where the shoulder-hip-ankle line stays
-between 150 and 195 degrees (at least 0.8 s), then scores
-`100 - deviation from 180 x 2.2 - wobble x 1.5`. Tips cover sagging hips (under
-172), piking (over 188) and wobble.
+The body line is a **signed** angle: 180 is straight, below 180 the hips sag,
+above 180 they pike up (the plain angle cannot tell the two apart, so the side
+of the shoulder-ankle line the hips sit on decides). The hold is the longest
+steady stretch (rolling 1 s spread of 6 degrees or less, line between 140 and
+215, blips under 0.5 s bridged). Score is line (50%, 4 degrees of free slack),
+stability (35%, robust spread) and duration (15%, about 20 s for full credit).
+No steady stretch means a low score and a tip to refilm.
 
 ### Russian twist
 
-Tracks the horizontal wrist offset from the hip centre, scaled by shoulder
-width, and counts peaks and valleys (`scipy.signal.find_peaks`). Score is 80
-with at least 4 twists, else 60.
+Tracks the horizontal wrist offset from the hip centre in torso lengths (one
+constant scale per clip) and counts peaks and valleys (`scipy.signal.find_peaks`).
+Score is range of rotation (40%), left/right balance (25%), rhythm (20%) and
+volume (15%), smooth rather than the old 80/60 switch. Fewer than 2 twists means
+no score (the CLI refuses it; see below).
 
-### Known limitation
+### Known limitations
 
-Very fast, very shallow partial reps (for example record-attempt push-ups) can
-undercount, because the angle barely swings and the adaptive thresholds miss
-them. Normal-paced, full-range reps count correctly.
+- Very fast reps in a long clip are sampled coarsely (the extractor caps frames),
+  so counts can come out low; a tip says so when reps are only a few frames long.
+- Angles are 2-D. Filmed from the front, squat and deadlift depth is
+  under-measured; side-on is best (a tip appears for squat, deadlift and RDL).
+- `analysis_server.py` only gates `rep` exercises on zero reps, so a russian
+  twist with fewer than 2 twists comes back as score 0 rather than `no_reps`.
+  `scripts/shadow_trainer.py::score_failure` already treats it as `no_reps`
+  (the CLI uses it); the server can call the same helper.
 
 ## 9. Script reference
 
@@ -295,6 +347,7 @@ them. Normal-paced, full-range reps count correctly.
 | `scripts/predict.py` | Classify one or more videos (no PyTorch needed) |
 | `scripts/demo_predict.py` | App-shaped demo: rejects low confidence (< 0.65) inputs |
 | `scripts/shadow_trainer.py` | Full offline analysis: overlay MP4, dashboard PNG, markdown report in `results/shadow/<clip>/` |
+| `scripts/test_form_metrics.py` | Synthetic-curve checks of rep counting and scoring (no video, no pytest) |
 | `scripts/analysis_server.py` | The Flask service the app calls (see [BACKEND.md](BACKEND.md)) |
 
 ```bash

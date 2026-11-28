@@ -1,6 +1,6 @@
 """
-Fitify ML — Stage 1: Landmark Extraction
-Runs BlazePose (via MediaPipe's Tasks API — PoseLandmarker) over every clip in
+Fitify ML - Stage 1: Landmark Extraction
+Runs BlazePose (via MediaPipe's Tasks API - PoseLandmarker) over every clip in
 the chosen exercise folders and saves a fixed-length landmark sequence per clip.
 
 We use the Tasks API (not the legacy `mp.solutions.pose`, which is absent from
@@ -8,7 +8,7 @@ recent MediaPipe builds e.g. 0.10.35 on Kaggle). Same 33-landmark BlazePose
 topology. The model bundle is auto-downloaded if not present.
 
 KEY FIX (aspect-ratio): MediaPipe normalizes x by frame WIDTH and y by frame
-HEIGHT (different denominators), so its raw normalized space is anisotropic — a
+HEIGHT (different denominators), so its raw normalized space is anisotropic - a
 portrait clip and a landscape clip of the same pose come out skewed ~3x on the
 x:y axes, and the downstream isotropic torso-scale normalization can't undo it.
 We therefore convert to TRUE-ASPECT pixel space here:
@@ -204,7 +204,7 @@ def main(args):
                 angle_counts[(cls, flag)] += 1
 
     if not X:
-        raise SystemExit("No clips survived filtering — loosen thresholds.")
+        raise SystemExit("No clips survived filtering - loosen thresholds.")
 
     X = np.stack(X).astype(np.float32)
     y = np.array(y, dtype=np.int64)

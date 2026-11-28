@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +20,43 @@ class NameScreen extends StatefulWidget {
 
 class _NameScreenState extends State<NameScreen> {
   late final TextEditingController _controller;
+
+  // True while the profile is being saved. Blocks double taps so two
+  // completion screens can't be pushed.
+  bool _busy = false;
+
+  Future<void> _createPlan() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final onb = context.read<OnboardingProvider>();
+    var timedOut = false;
+    try {
+      // The cloud write can wait a long time on weak Wi-Fi. The answers are
+      // already cached on the device before that write starts, so after a
+      // short wait we carry on rather than leave the user stuck.
+      await onb.finish().timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      timedOut = true;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("We couldn't save your plan. Please try again."),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+    if (timedOut) {
+      // finish() only notifies once the slow write returns. Re-publish the
+      // (already complete) profile so AuthGate routes to the main app now;
+      // the pending cloud write still finishes in the background.
+      onb.updateProfile(onb.profile);
+    }
+    Navigator.of(context).pushReplacement(fadeRoute(const CompletionScreen()));
+  }
 
   @override
   void initState() {
@@ -41,31 +80,35 @@ class _NameScreenState extends State<NameScreen> {
       step: 11,
       totalSteps: 11,
       title: 'What should we call you?',
-      subtitle: 'Last step — let’s personalize your experience.',
+      subtitle: 'Last step: let’s personalize your experience.',
       buttonLabel: 'Create My Plan',
       canProceed: name.isNotEmpty,
-      onNext: () async {
-        await context.read<OnboardingProvider>().finish();
-        if (!context.mounted) return;
-        Navigator.of(context)
-            .pushReplacement(fadeRoute(const CompletionScreen()));
-      },
+      busy: _busy,
+      onNext: _createPlan,
       child: Padding(
         padding: const EdgeInsets.only(top: 8),
         child: TextField(
           controller: _controller,
+          enabled: !_busy,
           onChanged: (v) => context.read<OnboardingProvider>().setName(v),
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) {
+            if (name.isNotEmpty) _createPlan();
+          },
           textCapitalization: TextCapitalization.words,
           style: AppTextStyles.title.copyWith(color: AppColors.onbTextDark),
           cursorColor: AppColors.onbPrimary,
           decoration: InputDecoration(
             hintText: 'Your name',
-            hintStyle:
-                AppTextStyles.body.copyWith(color: AppColors.onbTextGrey),
+            hintStyle: AppTextStyles.body.copyWith(
+              color: AppColors.onbTextGrey,
+            ),
             filled: true,
             fillColor: AppColors.onbCard,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 18,
+            ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.card),
               borderSide: const BorderSide(color: AppColors.onbBorder),
@@ -76,7 +119,10 @@ class _NameScreenState extends State<NameScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.card),
-              borderSide: const BorderSide(color: AppColors.onbPrimary, width: 2),
+              borderSide: const BorderSide(
+                color: AppColors.onbPrimary,
+                width: 2,
+              ),
             ),
           ),
         ),

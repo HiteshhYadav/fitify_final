@@ -87,7 +87,7 @@ Identify your parts without a multimeter:
      `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
    - Go to `Tools -> Board -> Boards Manager`, search for `esp32`, and click **Install** (`esp32 by Espressif Systems`).
 3. Open the sketch:
-   - [`firmware/esp32_bioamp_bench_test/esp32_bioamp_bench_test.ino`](file:///c:/Users/yadav/Downloads/Fitify_base/Fitify/firmware/esp32_bioamp_bench_test/esp32_bioamp_bench_test.ino)
+   - [`hardware/esp32_bioamp_bench_test/esp32_bioamp_bench_test.ino`](esp32_bioamp_bench_test/esp32_bioamp_bench_test.ino)
 4. Select your board and port:
    - `Tools -> Board -> esp32 -> DOIT ESP32 DEVKIT V1` (or `ESP32 Dev Module`).
    - `Tools -> Port -> COMx` (select the COM port of your ESP32).

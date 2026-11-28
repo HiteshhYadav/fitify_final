@@ -24,10 +24,11 @@ with fewer parameters. Bidirectional is free because clips are analysed offline.
 A Transformer is data-hungry and 32 steps is too short for it to help. The 1-D
 CNN was kept as a controlled baseline on identical features; the GRU won.
 
-### Analysis runs on a local server, not on the phone
+### Analysis runs on a server, not on the phone
 
 **Decision:** The app uploads the clip to a Flask service that runs the
-pipeline and returns JSON plus an overlay video.
+pipeline and returns JSON plus an overlay video. The same server runs on a
+laptop for development and hosted in the cloud for the demo.
 
 **Why:** Per-frame pose estimation dominates the cost, not the 1 ms classifier.
 Running it on-device would be slow and would mean shipping a heavy runtime.
@@ -68,14 +69,18 @@ rules enforcing `request.auth.uid == userId`, uid-scoped local cache.
 see another's data. Isolation is enforced in three places: rules, cache keys,
 and `AuthGate` reloading every provider on each auth change.
 
-### Groq for the coach, with an offline fallback
+### Groq for the coach, behind a server proxy, with an offline fallback
 
-**Decision:** Groq's free OpenAI-compatible API (now `openai/gpt-oss-120b`; the original `llama-3.3-70b-versatile` was retired)
-when a key exists; `MockAssistantRepository` otherwise.
+**Decision:** Groq's free OpenAI-compatible API (now `openai/gpt-oss-120b`; the
+original `llama-3.3-70b-versatile` was retired). The **Groq key lives only on the
+server**: the app calls `POST /coach/chat` (`scripts/coach_api.py`), the server
+adds the system prompt and calls Groq, and `MockAssistantRepository` answers
+offline if the server or Groq cannot.
 
 **Why:** Free and fast for a class project, and the feature never breaks
-without a key. The key in the client build is an accepted demo trade-off; a
-server proxy is the production fix.
+without a key. The key used to be bundled into the app, where anyone can unpack
+it from an APK; the proxy removed that. The server also limits each user to 20
+messages per 10 minutes, so one account cannot drain the Groq quota.
 
 ### Light theme by default, dark optional
 
@@ -108,11 +113,68 @@ seeded fake reports.
 **Why:** Fake numbers that look real destroy trust, and they hid real bugs. The
 team explicitly asked for this after random results appeared in demos.
 
-### Wi-Fi for the future EMG sensor
+### Wi-Fi for the EMG sensor (built)
 
 See [EMG_HARDWARE.md](EMG_HARDWARE.md). The ESP32 posts to the same analysis
 server, so the phone never talks to the sensor and the design is identical on
-iOS and Android.
+iOS and Android. It is working end to end with one sensor for 8 exercises.
+
+### Raw samples go to the server, which does the filtering
+
+**Decision:** The ESP32 sends raw ADC samples at 2000 Hz with a running index.
+Filtering (DC and 50 Hz removal), the envelope and the report are computed on the
+server (`models/emg_signal.py`).
+
+**Why:** Fatigue is measured from the median frequency of the raw signal, which
+an envelope-only stream would throw away. Filters are also easier to fix in one
+server file than in firmware on every sensor. The running index makes lost
+packets visible, so gaps are shown as zero signal and never invented.
+
+### Calibrate each session, not once per person
+
+**Decision:** Each EMG session starts with 5 s relaxed and 5 s of squeezing as
+hard as possible. Effort is then shown as a percentage of that squeeze.
+
+**Why:** The signal size depends on electrode placement, skin and the day, so a
+saved maximum voluntary contraction (MVC) would go stale. A fresh squeeze per
+session is quick and always matches the current placement. It replaced the
+earlier MVC-calibration plan.
+
+### UDP discovery on laptops, a device key on the hosted server
+
+**Decision:** On a laptop the server broadcasts `FITIFY1 <port>` on UDP 47800
+every 2 s and the sensor sends to whoever announced it. On the hosted server the
+firmware uses a fixed `FITIFY_SERVER_URL` and sends an `X-Device-Key` header that
+must match `FITIFY_DEVICE_KEY`.
+
+**Why:** A laptop's address changes with every hotspot, and re-flashing the ESP32
+each time would break demos. The cloud address never changes, but the internet
+is open to everyone, so only a sensor holding the key may post data (the docker
+stack refuses to start without a key). The sensor has no signed-in user, so it
+cannot use the login check.
+
+### Check Firebase logins on the server without a service account
+
+**Decision:** `scripts/server_auth.py` verifies the app's Firebase ID token
+using Google's public certificates and the project id. No service-account file,
+no cloud credentials on the server. It is switched on with
+`FITIFY_REQUIRE_AUTH=1` (default in the Docker image) and off on a laptop.
+
+**Why:** A hosted server must not let strangers burn CPU and the Groq quota, but
+a service-account key is one more secret that could leak. Public certificates
+are enough to prove a token is valid. Off by default on a laptop so a hotspot
+demo works with no internet.
+
+### HTTPS with Caddy and a sslip.io address
+
+**Decision:** Docker Compose runs the server behind Caddy, which gets and renews
+a Let's Encrypt certificate by itself. With no domain, the server's IP written
+with dashes (`203-0-113-10.sslip.io`) is used as the address.
+
+**Why:** Android release builds block plain `http://`, and the sensor firmware
+checks the certificate, so the hosted server needs real HTTPS. Caddy needs no
+certificate setup, and sslip.io gives a valid name for an IP for free. See
+[DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Bugs that shaped the code
 
@@ -211,3 +273,40 @@ rebuild the program, then navigate to Home with `popUntil` +
 **Cause:** Plan progress and the history entry were two separate writes.
 
 **Fix:** One Firestore `WriteBatch`, with an idempotent history document id.
+
+### 11. Everyone shared one EMG session on the server
+
+**Symptom:** With two users on the hosted server, one user's session could be
+read, replaced or cancelled by the other.
+
+**Cause:** The first EMG receiver kept a single global session, with no owner.
+
+**Fix:** Sessions are tied to the signed-in user who started them. Each user has
+at most one, a new one replaces only that user's old one, and anyone else gets
+the same `404 unknown session` as for a session that does not exist. Sensors
+also got their own buffers, so two devices do not reset each other.
+
+### 12. A clip with no person still got a score
+
+**Symptom:** A clip with nobody in it, or a rep exercise with no reps, could
+still come back with a form score.
+
+**Cause:** With no pose, the pipeline still produced numbers, and a rep exercise
+with zero counted reps still went through scoring. This broke the "no fabricated
+results" rule on the server side.
+
+**Fix:** The job now fails with `error_code` `no_person` (fewer than 3 frames
+with a detected pose) or `no_reps` (a rep exercise with zero reps), and the app
+shows a message instead of a number.
+
+### 13. The 28-day plan had no rest days
+
+**Symptom:** The timeline asked for a workout every day, even for a
+3-sessions-a-week plan.
+
+**Cause:** The weekly split was cycled across all 28 days without looking at
+weekdays, so "sessions per week" was ignored in practice.
+
+**Fix:** Only the schedule's weekdays are training days. The rest are rest days
+with an optional recovery session. The active day skips rest days and the streak
+does not break on them. See [PLAN_ENGINE.md](PLAN_ENGINE.md).

@@ -22,8 +22,10 @@ Environment (all optional):
 
 Endpoints:
     GET  /health              -> {"ok": true, "model": "..."}
-    POST /analyze  (video=@)  -> 202 {"job_id": "..."}
+    POST /analyze  (video=@)  -> 202 {"job_id": "..."}, or 429 when the queue is full
     GET  /analyze/<job_id>    -> {"status": queued|processing|done|failed, ...}
+                                 a failed job also has "error_code" + "error":
+                                 unreadable | no_person | no_reps | error
     GET  /video/<job_id>      -> the H.264 overlay .mp4 (202 while rendering)
     POST /coach/chat          -> AI coach reply (see coach_api.py)
     /emg/...                  -> EMG sensor stream (see emg_receiver.py)
@@ -52,11 +54,11 @@ from flask import Flask, g, request, jsonify, send_file, abort
 from waitress import serve
 
 from extract_landmarks import ensure_model, make_landmarker
-from shadow_trainer import dense_extract, classify, render_overlay
+from shadow_trainer import dense_extract, classify, render_overlay, score_failure
 from models.form_metrics import analyze, EXERCISES
 from coach_api import coach_bp
 from emg_receiver import emg_bp, start_discovery_beacon
-from server_auth import auth_required, require_user
+from server_auth import allow_browser, auth_required, require_user
 
 ONNX = os.path.join(ROOT, "fitify_pose_gru.onnx")
 DATA_DIR = os.path.join(ROOT, "data")
@@ -69,9 +71,21 @@ MAX_UPLOAD_MB = 300
 MAX_FRAMES = 360
 OVERLAY_DAYS = float(os.environ.get("FITIFY_OVERLAY_DAYS", "30"))
 KEEP_JOBS = 200
+MAX_PENDING = 4          # jobs queued or running at once; more get HTTP 429
+
+# Why a job failed: a code the app can map, and a message it can show as is.
+FAILURES = {
+    "unreadable": "That clip could not be read. Try a different video.",
+    "no_person": "No person was detected in this clip. Film your whole body "
+                 "in good light and try again.",
+    "no_reps": "No complete reps were detected. Keep your whole body in frame "
+               "and do a few full reps.",
+    "error": "Something went wrong while analysing this clip. Please try again.",
+}
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+app.after_request(allow_browser)   # CORS for the Flutter web build, on every route
 app.register_blueprint(emg_bp)     # the ESP32 EMG sensor streams to this same server
 app.register_blueprint(coach_bp)
 
@@ -85,7 +99,8 @@ for _ in range(MAX_ANALYSES):
 _POOL = ThreadPoolExecutor(MAX_ANALYSES, thread_name_prefix="analysis")
 print("ready.", flush=True)
 
-# job_id -> {status, stage, progress, uid, result, overlay, overlay_path, reason}
+# job_id -> {status, stage, progress, uid, result, overlay, overlay_path,
+#            reason, error_code, error}
 _JOBS = OrderedDict()
 _jobs_lock = threading.Lock()
 
@@ -120,7 +135,7 @@ def _to_h264(src, dst):
 def _clean(o):
     """Recursively replace NaN/Inf floats with None. Flask's jsonify emits bare
     `NaN`/`Infinity` tokens that Dart's JSON parser rejects, which would fail the
-    whole result — so scrub them before sending."""
+    whole result - so scrub them before sending."""
     if isinstance(o, float):
         return o if math.isfinite(o) else None
     if isinstance(o, dict):
@@ -150,7 +165,7 @@ def _downsample(sig, n=64):
 
 def _metrics_and_issues(res):
     """Turn the raw analyze() result into (radar-metrics, issues) using REAL
-    computed numbers — no randomness. Returns (metrics, issues)."""
+    computed numbers - no randomness. Returns (metrics, issues)."""
     kind = res["kind"]
     metrics, issues = [], []
 
@@ -162,18 +177,17 @@ def _metrics_and_issues(res):
         roms = res.get("rom_pcts", []) or [avg_rom]
 
         rom_score = _clampi(min(1.0, avg_rom) * 100)
-        depth_score = _clampi(min(1.0, max(roms)) * 100)
-        cons_score = _clampi(max(0.0, 1 - cons / 0.35) * 100)
-        sym_score = 100 if sym is None else _clampi(max(0.0, 1 - sym / 25) * 100)
-        # ideal tempo ~2.0s; penalise both rushed and grindy
-        tempo_score = _clampi(100 - abs((tempo or 2.0) - 2.0) * 32)
-
-        metrics = [
-            {"label": "Range of Motion", "score": rom_score},
-            {"label": "Depth", "score": depth_score},
-            {"label": "Consistency", "score": cons_score},
-            {"label": "Symmetry", "score": sym_score},
-            {"label": "Tempo", "score": tempo_score},
+        # The radar shows the same sub-scores the overall form score is built
+        # from (models/form_metrics.py), so the two never disagree. A part that
+        # could not be measured (for example symmetry on a side-on clip) is left
+        # out instead of shown as a made-up 100.
+        sub = res.get("sub_scores") or {}
+        metrics = [{"label": "Range of Motion", "score": rom_score}] + [
+            {"label": label, "score": _clampi(sub[key])}
+            for key, label in (("depth", "Depth"), ("lockout", "Lockout"),
+                               ("tempo", "Tempo"), ("consistency", "Consistency"),
+                               ("symmetry", "Symmetry"))
+            if key in sub
         ]
         if avg_rom < 0.85:
             sev = "major" if avg_rom < 0.6 else ("moderate" if avg_rom < 0.75 else "minor")
@@ -183,7 +197,7 @@ def _metrics_and_issues(res):
         if sym is not None and sym > 14:
             issues.append({"title": f"Left/right imbalance (~{sym:.0f}° apart)", "severity": "major" if sym > 22 else "moderate"})
         if tempo and tempo < 1.0:
-            issues.append({"title": "Reps are rushed — add control", "severity": "minor"})
+            issues.append({"title": "Reps are rushed, add control", "severity": "minor"})
 
     elif kind == "hold":
         mean_line = res.get("mean_line", 180.0)
@@ -278,6 +292,18 @@ def _update(job_id, **fields):
             job.update(fields)
 
 
+def _fail(job_id, code):
+    """Final 'failed' state. reason repeats error_code for older app builds."""
+    _update(job_id, status="failed", reason=code, error_code=code,
+            error=FAILURES[code], overlay="failed")
+
+
+def _active(job):
+    """Still holding (or waiting for) a worker: queued, scoring, or rendering
+    the overlay after the score is out."""
+    return job["status"] in ("queued", "processing") or job["overlay"] == "rendering"
+
+
 def _prune_overlays():
     """Overlay videos pile up on disk; old reports then just show no video."""
     cutoff = time.time() - OVERLAY_DAYS * 86400
@@ -304,7 +330,12 @@ def _run_job(job_id, src_path, tmp_dir, exercise_override):
         finally:
             _LANDMARKERS.put(landmarker)
         if arr is None:
-            _update(job_id, status="failed", reason="unreadable")
+            _fail(job_id, "unreadable")
+            return
+        # No pose in the clip: there is nothing real to score (invariant 7).
+        if score_failure(arr) == "no_person":
+            print(f"[{job_id}] no person detected", flush=True)
+            _fail(job_id, "no_person")
             return
 
         _update(job_id, stage="scoring", progress=1.0)
@@ -313,6 +344,12 @@ def _run_job(job_id, src_path, tmp_dir, exercise_override):
         else:
             ex, conf = classify(arr, ONNX, _ID_TO_LABEL)
         res = analyze(arr, ex, fps)
+        # No countable reps (or fewer than 2 twists) would get a made-up
+        # looking score (invariant 16). A plank hold keeps its own scoring.
+        if score_failure(arr, res) == "no_reps":
+            print(f"[{job_id}] {ex}: no reps detected", flush=True)
+            _fail(job_id, "no_reps")
+            return
         payload = _clean(_result_json(res, conf, job_id))
         _update(job_id, status="done", stage="overlay", result=payload, overlay="rendering")
         print(f"[{job_id}] {ex} ({conf:.0%}), score {payload['form_score']} "
@@ -332,7 +369,7 @@ def _run_job(job_id, src_path, tmp_dir, exercise_override):
         print(f"[{job_id}] done in {time.time() - t0:.1f}s", flush=True)
     except Exception as e:
         print(f"[{job_id}] failed: {e}", flush=True)
-        _update(job_id, status="failed", reason="error", overlay="failed")
+        _fail(job_id, "error")
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
@@ -352,16 +389,31 @@ def analyze_endpoint():
     exercise_override = request.form.get("exercise") or None
 
     job_id = uuid.uuid4().hex[:12]
+    # Check the queue and claim a place in one step, so two uploads at once
+    # can't both squeeze past the limit.
+    with _jobs_lock:
+        if sum(1 for j in _JOBS.values() if _active(j)) >= MAX_PENDING:
+            return jsonify(error="server busy, try again in a minute",
+                           error_code="busy"), 429
+        _JOBS[job_id] = dict(status="queued", stage="queued", progress=0.0, uid=g.uid,
+                             result=None, overlay="pending", overlay_path=None,
+                             reason=None, error_code=None, error=None)
+        # Forget the oldest finished jobs; never one that is still running.
+        for old in [k for k, j in _JOBS.items() if not _active(j)]:
+            if len(_JOBS) <= KEEP_JOBS:
+                break
+            del _JOBS[old]
+
     tmp_dir = tempfile.mkdtemp(prefix="fitify_")
     src_path = os.path.join(tmp_dir, "clip.mp4")
-    f.save(src_path)
+    try:
+        f.save(src_path)
+    except Exception as e:
+        print(f"[{job_id}] could not save upload: {e}", flush=True)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        _fail(job_id, "error")
+        return jsonify(error="could not save the upload"), 500
     print(f"[{job_id}] received {os.path.getsize(src_path) // 1024} KB", flush=True)
-
-    with _jobs_lock:
-        _JOBS[job_id] = dict(status="queued", stage="queued", progress=0.0, uid=g.uid,
-                             result=None, overlay="pending", overlay_path=None, reason=None)
-        while len(_JOBS) > KEEP_JOBS:
-            _JOBS.popitem(last=False)
     _prune_overlays()
     _POOL.submit(_run_job, job_id, src_path, tmp_dir, exercise_override)
     return jsonify(job_id=job_id, status="queued"), 202
@@ -375,7 +427,7 @@ def job_status(job_id):
     if not job or (auth_required() and job["uid"] != g.uid):
         return jsonify(error="unknown job"), 404
     return jsonify({k: job[k] for k in ("status", "stage", "progress", "result",
-                                        "overlay", "reason")})
+                                        "overlay", "reason", "error_code", "error")})
 
 
 @app.get("/video/<job_id>")

@@ -12,13 +12,13 @@ import 'tabs/home_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'tabs/workouts_tab.dart';
 
-/// The main app shell. Tabs: Home · Workouts · Analyze · Assistant · Profile.
-/// A horizontally-swipeable [PageView] sits behind a floating liquid-glass
-/// dock whose selection "pill" tracks the drag offset in real time.
 /// Pending tab switch asked for by a nested screen. Same ValueNotifier pattern
-/// the dock already uses — not a new state-management layer.
+/// the dock already uses, not a new state-management layer.
 final ValueNotifier<int?> _tabRequest = ValueNotifier<int?>(null);
 
+/// The main app shell. Tabs: Home · Discover · Analyze · Assistant · Profile.
+/// A horizontally-swipeable [PageView] sits behind a floating liquid-glass
+/// dock whose selection "pill" tracks the drag offset in real time.
 class MainShell extends StatefulWidget {
   // Authenticated users land on Discover (index 1), not Home.
   const MainShell({super.key, this.initialIndex = 1});
@@ -37,14 +37,14 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   late final PageController _controller =
       PageController(initialPage: widget.initialIndex);
-  // Drives only the dock (via ValueListenableBuilder) — a setState here would
+  // Drives only the dock (via ValueListenableBuilder): a setState here would
   // rebuild the whole shell, incl. every kept-alive tab, on each drag frame.
   late final ValueNotifier<double> _page =
       ValueNotifier(widget.initialIndex.toDouble());
   int _settled = 0;
 
   // Non-const so they rebuild when the theme toggles (they read AppColors
-  // statics, which aren't InheritedWidgets — kept-alive const tabs would
+  // statics, which aren't InheritedWidgets, so kept-alive const tabs would
   // otherwise keep stale colours after a dark-mode switch).
   Widget _tabFor(int i) => switch (i) {
         0 => HomeTab(),
@@ -141,7 +141,7 @@ class _MainShellState extends State<MainShell> {
                     final dark = AppColors.isDark;
                     return Stack(
                       children: [
-                        // The liquid selection pill — slides with the drag.
+                        // The liquid selection pill, which slides with the drag.
                         Positioned(
                           top: 0,
                           bottom: 0,
@@ -164,7 +164,7 @@ class _MainShellState extends State<MainShell> {
                                     color: dark
                                         ? AppColors.accent
                                             .withValues(alpha: 0.18)
-                                        : const Color(0xFF1B2559)
+                                        : AppColors.shadowTint
                                             .withValues(alpha: 0.14),
                                     blurRadius: 14,
                                     offset: const Offset(0, 4),
@@ -181,7 +181,7 @@ class _MainShellState extends State<MainShell> {
                                 child: _NavButton(
                                   spec: _items[i],
                                   // 1 when centred under this slot, 0 when a
-                                  // full slot away — drives the colour blend.
+                                  // full slot away: drives the colour blend.
                                   t: (1 - (clamped - i).abs())
                                       .clamp(0.0, 1.0),
                                   onTap: () => _go(i),

@@ -1,5 +1,5 @@
 /*
- * Fitify — ESP32 + Muscle BioAmp Patchy v0.2 Bench Test (Noise-Filtered Monitor)
+ * Fitify: ESP32 + Muscle BioAmp Patchy v0.2 Bench Test (Noise-Filtered Monitor)
  *
  * Noise suppression improvements:
  * 1. 4x ADC Hardware Oversampling (averages out ESP32 SAR ADC thermal noise)

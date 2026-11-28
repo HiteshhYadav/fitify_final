@@ -1,16 +1,16 @@
-# Fitify ML — Pose-Landmark Exercise Classifier
+# Fitify ML: Pose-Landmark Exercise Classifier
 
 > The full, current ML documentation is in [docs/ML_PIPELINE.md](docs/ML_PIPELINE.md). This file is the original pipeline notes and agrees with it.
 
 Path B pipeline: BlazePose landmarks → normalized sequences → small temporal
-classifier (GRU / 1D-CNN). Tiny (~0.4–2 MB), portable (ONNX → TFLite/server),
+classifier (GRU / 1D-CNN). Tiny (~0.4-2 MB), portable (ONNX → TFLite/server),
 and the same landmark stream feeds your angle-based form-feedback module.
 
 ## The 12 locked exercises
 squat, deadlift, romanian deadlift, push-up, pull up, shoulder press,
 hammer curl, lateral raise, plank, leg raises, russian twist, hip thrust
 
-(Dropped bench press, incline bench, tricep dips, barbell biceps curl —
+(Dropped bench press, incline bench, tricep dips, barbell biceps curl:
 horizontal/occluded → poor landmark visibility, confirmed by the scorer.)
 
 ## Pipeline
@@ -42,7 +42,7 @@ python scripts/train.py --model cnn --epochs 120 --patience 20
 ```
 
 **Kaggle (recommended for GPU):** run `python scripts/make_notebook.py` to
-generate `fitify_pose_kaggle.ipynb` — a self-contained notebook (writes the
+generate `fitify_pose_kaggle.ipynb`, a self-contained notebook (writes the
 modules, extracts, trains both, renders confusion matrices + angle split). Edit
 the two `ROOT_*` paths to your uploaded Kaggle dataset and run top to bottom.
 
@@ -52,7 +52,7 @@ front vs non-front accuracy breakdown), `results/confusion_matrix.npy`,
 
 ## Aspect-ratio fix (important)
 MediaPipe normalizes `x` by frame **width** and `y` by **height**, so its raw
-normalized space is anisotropic — portrait vs landscape clips of the same pose
+normalized space is anisotropic: portrait vs landscape clips of the same pose
 come out skewed ~3x, and the isotropic torso-scale step can't undo it. The
 dataset is ~20% portrait / 79% landscape, so this was corrupting **training**,
 not just portrait inference (a shoulder press was being read as a squat).
@@ -74,7 +74,7 @@ though training is correct.
 
 ## Angle tagging
 Each clip is tagged `angle_flag` (0=front, 1=non-front, 2=unclear) via a rough
-shoulder-width / torso-length heuristic. Clips are **not** dropped by angle —
+shoulder-width / torso-length heuristic. Clips are **not** dropped by angle:
 training uses all of them and `train.py` reports test accuracy split by angle so
 you can show whether non-front camera angles hurt (capstone writeup material).
 
@@ -86,7 +86,7 @@ you can show whether non-front camera angles hurt (capstone writeup material).
   cross-entropy + label smoothing.
 - **Held-out test set** is split once (seeded) and only touched after training.
 - **Offline / upload-based**: clips are processed as whole sequences, not
-  streamed — matches the "upload a video → get analysis" UX.
+  streamed, which matches the "upload a video → get analysis" UX.
 
 ## Deploy
 - ONNX runs as-is on a server (onnxruntime).
@@ -97,3 +97,12 @@ you can show whether non-front camera angles hurt (capstone writeup material).
 Train a small frame-CNN or VideoMAE-base once on the same split purely to get
 one comparison row: "pose-landmark model matched the video baseline at ~1/70th
 the size." One paragraph of academic credit, not a maintained codepath.
+
+## Form scoring
+
+`models/form_metrics.py` turns the landmark stream into rep counts and a 0-100
+form score: visibility-weighted joint angles, peak-based rep counting, and a
+weighted score from depth, consistency, lockout, tempo and left/right symmetry
+(symmetry only when both sides are really visible). Details and the per-exercise
+table are in [docs/ML_PIPELINE.md](docs/ML_PIPELINE.md) section 8. Quick check
+with no video: `.venv312/bin/python scripts/test_form_metrics.py`.

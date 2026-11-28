@@ -19,7 +19,7 @@
  * high-priority task that reads GPIO34 (ADC1). analogRead() is not safe inside
  * the timer interrupt itself, hence the task. Serial and Wi-Fi run at lower
  * priority, so they can never slow the sampling down; if they fall behind,
- * samples wait in a 2-second queue and are counted as dropped if it overflows.
+ * samples wait in a queue of about 4 s and are counted as dropped if it overflows.
  *
  * The onboard blue LED (GPIO2) blinks for 3 s after reset while it learns the
  * resting level (keep the muscle relaxed), then lights up while you flex.

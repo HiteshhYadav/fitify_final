@@ -62,7 +62,7 @@ class FitifyApp extends StatelessWidget {
         ),
 
         // Assistant gets a personalization brief from the CURRENT user's
-        // profile + plan + recent progress (kept short — not the whole history).
+        // profile + plan + recent progress (kept short - not the whole history).
         ChangeNotifierProxyProvider2<OnboardingProvider, PlanProvider,
             AssistantProvider>(
           create: (_) =>

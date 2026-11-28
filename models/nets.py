@@ -1,5 +1,5 @@
 """
-Fitify ML — Models
+Fitify ML - Models
 Two small temporal classifiers over normalized landmark sequences (T, 99).
 Both are tiny (~0.1-0.5M params) and export cleanly to ONNX / TFLite.
 """

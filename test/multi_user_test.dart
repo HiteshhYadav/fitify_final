@@ -81,7 +81,10 @@ class Harness {
       providers: [
         ChangeNotifierProvider(create: (_) => OnboardingProvider(storage)),
         ChangeNotifierProxyProvider<OnboardingProvider, PlanProvider>(
-          create: (_) => PlanProvider(storage),
+          // A fixed Monday, so the rest-day schedule is known: an easy-start
+          // user trains Mon / Wed / Fri (Days 1, 3, 5).
+          create: (_) =>
+              PlanProvider(storage, now: () => DateTime(2026, 11, 23, 9)),
           update: (_, o, p) => p!..updateProfile(o.profile),
         ),
       ],
@@ -173,7 +176,10 @@ void main() {
     expect(h.plan.currentStreak, 0);
     await h.completeAWorkout();
     await h.completeAWorkout();
-    expect(h.plan.isDayComplete(2), isTrue);
+    // Monday, then the next TRAINING day: Tuesday (Day 2) is a rest day.
+    expect(h.plan.isDayComplete(1), isTrue);
+    expect(h.plan.isRestDay(2), isTrue);
+    expect(h.plan.isDayComplete(3), isTrue);
 
     await h.signOut();
     await h.signIn('A');

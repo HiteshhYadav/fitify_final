@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/score_colors.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../data/models/analysis.dart';
 import '../../../data/models/training_plan.dart';
@@ -34,9 +35,10 @@ class ProfileTab extends StatelessWidget {
         ? p.currentWeightKg! / (heightM * heightM)
         : null;
 
-    // Real numbers drive the achievements — nothing is pre-unlocked.
-    final workoutsDone =
-        plan.program.fold<int>(0, (n, s) => n + s.doneCount);
+    // Real numbers drive the achievements: nothing is pre-unlocked. Count
+    // logged workouts, not program days (a skipped past day still reads as
+    // "done" on the timeline).
+    final workoutsDone = plan.workoutHistory.length;
     final achievements = _buildAchievements(
       workoutsDone: workoutsDone,
       analyses: reports.length,
@@ -63,10 +65,23 @@ class ProfileTab extends StatelessWidget {
             children: [
               Text('Profile', style: AppTextStyles.display.copyWith(fontSize: 28)),
               const Spacer(),
-              GestureDetector(
-                onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SettingsScreen())),
-                child: const Icon(Icons.settings_outlined, size: 24),
+              Semantics(
+                button: true,
+                label: 'Settings',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const SettingsScreen())),
+                  // 44x44 hit area; glyph kept flush with the right edge.
+                  child: const SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Icon(Icons.settings_outlined, size: 24),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
@@ -79,13 +94,16 @@ class ProfileTab extends StatelessWidget {
                 // Top section: Name & Avatar & Edit.
                 Row(
                   children: [
-                    _AvatarButton(name: name),
+                    _Avatar(name: name),
                     const SizedBox(width: 14),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(name, style: AppTextStyles.heading.copyWith(fontSize: 20)),
+                          Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTextStyles.heading.copyWith(fontSize: 20)),
                           const SizedBox(height: 2),
                           Text(
                             [
@@ -101,7 +119,7 @@ class ProfileTab extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                // Plan — one clean line (no divider / mismatched columns).
+                // Plan: one clean line (no divider / mismatched columns).
                 Row(
                   children: [
                     Icon(Icons.auto_awesome_rounded,
@@ -162,7 +180,7 @@ class ProfileTab extends StatelessWidget {
             children: [
               Expanded(
                 child: _StatTile(
-                  value: '${plan.completedThisWeek}',
+                  value: '$workoutsDone',
                   labelText: 'WORKOUTS',
                   icon: Icons.fitness_center_rounded,
                   iconColor: AppColors.success,
@@ -225,7 +243,7 @@ class ProfileTab extends StatelessWidget {
                           size: 15,
                           color: AppColors.accent),
                       const SizedBox(width: 5),
-                      Text('${(current - target).abs()} kg to go',
+                      Text('${units.weight((current - target).abs())} to go',
                           style: AppTextStyles.caption.copyWith(
                               color: AppColors.accent,
                               fontWeight: FontWeight.w700)),
@@ -290,10 +308,10 @@ class ProfileTab extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _legendDot(const Color(0xFF3B82FF), 'Under'),
-                      _legendDot(const Color(0xFF1FB271), 'Healthy'),
-                      _legendDot(const Color(0xFFF5872A), 'Over'),
-                      _legendDot(const Color(0xFFE5484D), 'Obese'),
+                      _legendDot(AppColors.accent, 'Under'),
+                      _legendDot(AppColors.success, 'Healthy'),
+                      _legendDot(AppColors.warning, 'Over'),
+                      _legendDot(AppColors.danger, 'Obese'),
                     ],
                   ),
                 ],
@@ -307,7 +325,7 @@ class ProfileTab extends StatelessWidget {
             reports: reports,
           ),
           const SizedBox(height: 24),
-          // Recent analyses — max 3, with "See All" link
+          // Recent analyses (max 3), with "See All" link
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -367,7 +385,7 @@ class ProfileTab extends StatelessWidget {
   }
 
   Color _getBmiColor(double bmi) {
-    if (bmi < 18.5) return const Color(0xFF3B82FF); // Blue
+    if (bmi < 18.5) return AppColors.accent;       // Blue
     if (bmi < 25.0) return AppColors.success;      // Green
     if (bmi < 30.0) return AppColors.warning;      // Orange
     return AppColors.danger;                       // Red
@@ -382,8 +400,8 @@ class ProfileTab extends StatelessWidget {
 
   String _getBmiRange(double bmi) {
     if (bmi < 18.5) return 'BMI < 18.5';
-    if (bmi < 25.0) return 'BMI 18.5 – 24.9';
-    if (bmi < 30.0) return 'BMI 25.0 – 29.9';
+    if (bmi < 25.0) return 'BMI 18.5 - 24.9';
+    if (bmi < 30.0) return 'BMI 25.0 - 29.9';
     return 'BMI ≥ 30.0';
   }
 
@@ -424,10 +442,10 @@ class ProfileTab extends StatelessWidget {
     }
 
     final segments = [
-      (const Color(0xFF3B82FF), 'Underweight'),
-      (const Color(0xFF1FB271), 'Healthy'),
-      (const Color(0xFFF5872A), 'Overweight'),
-      (const Color(0xFFE5484D), 'Obese'),
+      (AppColors.accent, 'Underweight'),
+      (AppColors.success, 'Healthy'),
+      (AppColors.warning, 'Overweight'),
+      (AppColors.danger, 'Obese'),
     ];
 
     return Row(
@@ -581,7 +599,7 @@ class ProfileTab extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Achievement engine — every badge is earned from real stats, none pre-unlocked
+// Achievement engine: every badge is earned from real stats, none pre-unlocked
 // ─────────────────────────────────────────────────────────────────────────────
 List<_Achievement> _buildAchievements({
   required int workoutsDone,
@@ -608,7 +626,7 @@ List<_Achievement> _buildAchievements({
     // Getting started
     _Achievement(
       label: 'All Set Up',
-      description: 'Complete your profile — name, body stats and goals.',
+      description: 'Complete your profile: name, body stats and goals.',
       icon: Icons.person_pin_rounded,
       color: const Color(0xFF3B82FF),
       unlocked: profileComplete,
@@ -662,7 +680,7 @@ List<_Achievement> _buildAchievements({
   ];
 }
 
-/// Row inside the "See All" sheet — with a live progress bar for locked ones.
+/// Row inside the "See All" sheet, with a live progress bar for locked ones.
 class _AchievementRow extends StatelessWidget {
   const _AchievementRow({required this.a});
   final _Achievement a;
@@ -828,12 +846,8 @@ class _HistoryRow extends StatelessWidget {
                 child: Text(report.exercise.label,
                     style: AppTextStyles.title.copyWith(fontSize: 15.5))),
             Text('${report.overallScore}',
-                style: AppTextStyles.statValue.copyWith(
-                    color: report.overallScore >= 85
-                        ? AppColors.success
-                        : report.overallScore >= 70
-                            ? AppColors.warning
-                            : AppColors.danger)),
+                style: AppTextStyles.statValue
+                    .copyWith(color: scoreColor(report.overallScore))),
           ],
           ),
         ),
@@ -863,38 +877,19 @@ class _HistorySectionCard extends StatelessWidget {
     final startOfWeek = today.subtract(Duration(days: sundayOffset));
     final weekDates = List.generate(7, (i) => startOfWeek.add(Duration(days: i)));
 
-    final completedWorkoutDates = <DateTime>{};
-    for (final stage in program) {
-      for (final day in stage.days) {
-        if (day.status == DayStatus.done) {
-          final date = startDate.add(Duration(days: day.day - 1));
-          completedWorkoutDates.add(DateTime(date.year, date.month, date.day));
-        }
-      }
-    }
+    // Real completions only: the dates a workout was actually logged. (A
+    // program day's "done" status also covers skipped past days, so it can't
+    // be used here.)
+    final plan = context.watch<PlanProvider>();
+    bool workoutOn(DateTime d) => plan.completedOn(d);
 
     final completedAnalysisDates = <DateTime>{};
     for (final r in reports) {
       completedAnalysisDates.add(DateTime(r.createdAt.year, r.createdAt.month, r.createdAt.day));
     }
 
-    int streak = 0;
-    DateTime checkDate = today;
-    
-    bool todayOrYesterdayComplete = completedWorkoutDates.contains(checkDate) || 
-                                    completedAnalysisDates.contains(checkDate) ||
-                                    completedWorkoutDates.contains(checkDate.subtract(const Duration(days: 1))) ||
-                                    completedAnalysisDates.contains(checkDate.subtract(const Duration(days: 1)));
-                                    
-    if (todayOrYesterdayComplete) {
-      if (!completedWorkoutDates.contains(checkDate) && !completedAnalysisDates.contains(checkDate)) {
-        checkDate = checkDate.subtract(const Duration(days: 1));
-      }
-      while (completedWorkoutDates.contains(checkDate) || completedAnalysisDates.contains(checkDate)) {
-        streak++;
-        checkDate = checkDate.subtract(const Duration(days: 1));
-      }
-    }
+    // Same streak as Home and Discover (rest days never break it).
+    final streak = plan.currentStreak;
 
     final weekdays = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -923,7 +918,7 @@ class _HistorySectionCard extends StatelessWidget {
               child: Text(
                 'All records',
                 style: AppTextStyles.label.copyWith(
-                  color: const Color(0xFF3B82FF),
+                  color: AppColors.accent,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -943,7 +938,7 @@ class _HistorySectionCard extends StatelessWidget {
                   
                   final isToday = cellDate.year == today.year && cellDate.month == today.month && cellDate.day == today.day;
                   final isFuture = cellDate.isAfter(today);
-                  final isWorkoutDone = completedWorkoutDates.contains(cellDate);
+                  final isWorkoutDone = workoutOn(cellDate);
                   final isAnalysisDone = completedAnalysisDates.contains(cellDate);
                   final isDone = isWorkoutDone || isAnalysisDone;
 
@@ -1041,14 +1036,14 @@ class _HistorySectionCard extends StatelessWidget {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Editable avatar button — initials + camera edit overlay
+// Avatar: initials on the brand gradient (no photo upload, so no tap)
 // ─────────────────────────────────────────────────────────────────────────────
-class _AvatarButton extends StatelessWidget {
-  const _AvatarButton({required this.name});
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.name});
   final String name;
 
   String get _initials {
-    final parts = name.trim().split(' ');
+    final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return '?';
     if (parts.length == 1) return parts.first[0].toUpperCase();
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
@@ -1056,49 +1051,22 @@ class _AvatarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile photo editing coming soon.'),
-          behavior: SnackBarBehavior.floating,
+    return Container(
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: [AppColors.accent, AppColors.accentDeep],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
         ),
       ),
-      child: Stack(
-        children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [AppColors.accent, const Color(0xFF1A56DB)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              _initials,
-              style: AppTextStyles.heading.copyWith(
-                  color: Colors.white, fontSize: 22, letterSpacing: 0.5),
-            ),
-          ),
-          Positioned(
-            bottom: 0,
-            right: 0,
-            child: Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: AppColors.surfaceElevated,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.background, width: 1.5),
-              ),
-              child: Icon(Icons.camera_alt_rounded,
-                  size: 11, color: AppColors.textSecondary),
-            ),
-          ),
-        ],
+      alignment: Alignment.center,
+      child: Text(
+        _initials,
+        style: AppTextStyles.heading
+            .copyWith(color: Colors.white, fontSize: 22, letterSpacing: 0.5),
       ),
     );
   }
@@ -1115,7 +1083,7 @@ class _BadgesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final earned = achievements.where((b) => b.unlocked).length;
-    // Earned first, then the ones closest to unlocking — the strip stays
+    // Earned first, then the ones closest to unlocking, so the strip stays
     // motivating instead of leading with locked badges.
     final ordered = [...achievements]..sort((a, b) {
         if (a.unlocked != b.unlocked) return a.unlocked ? -1 : 1;
@@ -1143,7 +1111,7 @@ class _BadgesSection extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         SizedBox(
-          // Tall enough for ring + two label lines — tiles were clipping.
+          // Tall enough for ring + two label lines (tiles were clipping).
           height: 118,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,

@@ -1,5 +1,5 @@
 """
-Fitify ML — External generalization test.
+Fitify ML - External generalization test.
 Extracts landmarks from UNTOUCHED folders (e.g. raw_data, test/) and scores a
 trained ONNX model on them. Independent of the verified train/val/test split, so
 it's an honest "never-seen clips" number for the capstone.

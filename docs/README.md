@@ -22,7 +22,7 @@ Everything you need to understand, run and extend Fitify.
 | The classifier, dataset, training, form scores | [ML_PIPELINE.md](ML_PIPELINE.md) |
 | Plan generation, the 28-day timeline, streaks | [PLAN_ENGINE.md](PLAN_ENGINE.md) |
 | Tests, conventions, adding features | [DEVELOPMENT.md](DEVELOPMENT.md) |
-| The EMG hardware module | [EMG_HARDWARE.md](EMG_HARDWARE.md) |
+| The EMG hardware module | [EMG_HARDWARE.md](EMG_HARDWARE.md), [../hardware/BUILD_GUIDE.md](../hardware/BUILD_GUIDE.md) |
 | Putting the server and app online | [DEPLOYMENT.md](DEPLOYMENT.md) |
 
 **Understanding the "why":**

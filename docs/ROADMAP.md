@@ -13,14 +13,15 @@ Stated plainly so nobody is surprised, in a demo or in code review.
 | Split is per clip | Not grouped by source video or person; near-duplicates could straddle the split. |
 | Not real time | Upload-and-analyse. End-to-end time is dominated by per-frame pose extraction, not the 1 ms classifier. |
 | Fast shallow reps | Very fast partial reps can undercount. |
-| Server must be running | Analysis and the online coach need the analysis server. It is not hosted yet. |
-| Overlay depends on the server | Saved reports point at the server's overlay URL. If that machine or address changes, older overlays stop playing (scores and charts remain). |
+| Needs the server | Analysis, the online coach and muscle monitoring need the server: a laptop one, or the hosted one ([DEPLOYMENT.md](DEPLOYMENT.md)). The hosted server is a single small machine, one clip at a time on 2 vCPU, and a restart cancels any clip in progress. |
+| Overlay depends on the server | Saved reports point at the server's overlay URL, and overlay videos are deleted after 30 days. If the machine or address changes, older overlays stop playing (scores and charts remain). |
+| Clips with no person or no reps | These now fail with a message (`no_person`, `no_reps`) instead of a score. The person check is minimal (at least 3 frames with a detected pose), so a clip where the person is only briefly visible can still be scored. |
 
 ### App
 
 | Limitation | Detail |
 |---|---|
-| Android release needs HTTPS | Debug builds may use plain `http://`; release builds block it, so a release APK needs an HTTPS server address (`--dart-define=FITIFY_SERVER=...`). |
+| Server address is fixed at build time | The release APK talks to the one address given in `--dart-define=FITIFY_SERVER=...`, and it must be `https://`. Moving the server means a new build. |
 | Self-reported completion | Streaks and progress trust that the user did the workout. |
 | Estimates, not measurements | Calories and minutes come from tables, not sensors. |
 | One chat thread | The coach keeps a single conversation (`main`). |
@@ -32,42 +33,43 @@ Stated plainly so nobody is surprised, in a demo or in code review.
 Working end to end with one sensor (ESP32 over Wi-Fi to the server, timed
 sessions with calibration and a report in the app) for 8 exercises:
 hammer curl, pull-up, push-up, shoulder press, lateral raise, squat, RDL and
-plank. Not yet: deadlift, hip thrust, leg raises and Russian twist; a second
-sensor for left/right balance; recording video and EMG together. See
-[EMG_HARDWARE.md](EMG_HARDWARE.md) and
+plank. Limits that remain:
+
+| Limitation | Detail |
+|---|---|
+| One sensor | No left/right balance, and one muscle site per session |
+| 8 exercises | Not yet: deadlift, hip thrust, leg raises and Russian twist |
+| Relative numbers | Effort is "% of your own squeeze" for that session, so it is not comparable between people, days or electrode placements |
+| No video sync | EMG and the analysis video are separate; they are not aligned in time |
+| Live data is in memory | The last 150 s of signal and running sessions are lost if the server restarts. Finished reports are saved to Firestore by the app |
+| Not validated against lab equipment | The numbers are consistent and repeatable, but the sensor has not been checked against a clinical EMG system |
+
+See [EMG_HARDWARE.md](EMG_HARDWARE.md) and
 [`hardware/BUILD_GUIDE.md`](../hardware/BUILD_GUIDE.md).
 
 ## Next steps
 
 ### Near term
 
-1. **EMG phase 1-4:** build the sensor and run the checkpoints in
-   `hardware/BUILD_GUIDE.md` (bench signal, verified sample rate, envelope,
-   Wi-Fi streaming). The code is written; it needs real-hardware testing.
-2. **Android analysis support:** platform-aware `kAnalysisServer`, cleartext
-   allowance (or HTTPS), and the INTERNET permission for release builds.
-3. **Re-enable the widget test** with Firebase test mocks.
+1. **Re-enable the widget test** with Firebase test mocks.
+2. **More EMG exercises** (deadlift, hip thrust, leg raises, Russian twist).
 
 ### Medium term
 
-4. **EMG phase 5-8:** MVC calibration, video sync by cross-correlation, second
-   channel for left/right balance, real values in `emg_screen.dart`.
-5. **Analysis in the chat:** attach the latest report (later, EMG) so the coach
-   can comment on it.
-6. **Model rigor:** group the split by source video, add an "unknown / other"
+3. **EMG and video together:** sync by cross-correlation (EMG envelope against
+   the joint-angle signal) and a second channel for left/right balance.
+4. **Analysis in the chat:** attach the latest report (or EMG session) so the
+   coach can comment on it.
+5. **Model rigor:** group the split by source video, add an "unknown / other"
    class or an out-of-distribution threshold, record the 1-D CNN baseline
    accuracy.
 
 ### Longer term
 
-7. **Hosted analysis service**, so the app works without a laptop nearby (the
-   server already supports login checks).
-8. **On-device inference** (TFLite) for the classifier, and possibly pose.
-9. Live, real-time feedback during a set.
+6. **On-device inference** (TFLite) for the classifier, and possibly pose.
+7. Live, real-time feedback during a set.
 
 ## Cleanup candidates (small, safe)
 
-- `lib/data/repositories/analysis_repository.dart` (`MockAnalysisRepository`)
-  is no longer created anywhere. The file can be deleted once the team agrees.
 - The analysis server still returns `issues` and `recommendations`, which the
   report screen no longer shows. Either display them elsewhere or drop them.

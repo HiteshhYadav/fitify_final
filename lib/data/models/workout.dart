@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Workout library domain models. Pure data — no UI, no I/O. A backend
+/// Workout library domain models. Pure data: no UI, no I/O. A backend
 /// (FastAPI/Firebase) can later serialise these without UI changes.
 
 enum WorkoutCategory {
@@ -29,7 +29,7 @@ enum Difficulty {
   final String label;
 }
 
-/// The primary region an exercise trains — lets the plan engine assemble
+/// The primary region an exercise trains. It lets the plan engine assemble
 /// balanced sessions and honour splits (push/pull/legs etc).
 enum MuscleGroup {
   fullBody('Full Body'),
@@ -47,7 +47,7 @@ enum MuscleGroup {
   final String label;
 }
 
-/// How an exercise is performed — maps onto the user's preferred [Activity]
+/// How an exercise is performed. It maps onto the user's preferred [Activity]
 /// choices so the engine can bias selection toward what they enjoy.
 enum ExerciseModality { strength, cardio, hiit, mobility, stretching, yoga, calisthenics, dumbbell }
 
@@ -105,6 +105,13 @@ class Workout {
   final int calories;
   final List<Exercise> exercises;
 
+  /// Pause between exercises, in seconds. A plan session carries its own
+  /// (20 s for fat loss, 60 s for muscle); library workouts use the default.
+  final int restSeconds;
+
+  /// Rest between exercises in a library workout, and the fallback everywhere.
+  static const int defaultRestSeconds = 15;
+
   const Workout({
     required this.id,
     required this.title,
@@ -113,7 +120,20 @@ class Workout {
     required this.minutes,
     required this.calories,
     required this.exercises,
+    this.restSeconds = defaultRestSeconds,
   });
 
   int get exerciseCount => exercises.length;
+
+  /// Whole minutes a run of [exercises] takes: each timed move for its
+  /// duration, each counted move at ~3 s a rep, plus [restSeconds] after each.
+  /// The one formula behind every duration shown for a workout.
+  static int estimateMinutes(List<Exercise> exercises, int restSeconds) {
+    var seconds = 0;
+    for (final e in exercises) {
+      seconds += e.isTimed ? e.durationSec! : (e.reps ?? 12) * 3;
+      seconds += restSeconds;
+    }
+    return (seconds / 60).ceil().clamp(5, 90);
+  }
 }

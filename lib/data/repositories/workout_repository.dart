@@ -88,7 +88,7 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
     );
     const burpees = Exercise(
       name: 'Burpees',
-      description: 'Squat, plank, jump — full-body burner.',
+      description: 'Squat, plank, jump: a full-body burner.',
       reps: 10,
       icon: Icons.local_fire_department_rounded,
       muscle: MuscleGroup.cardio,
@@ -169,7 +169,7 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
       modality: ExerciseModality.calisthenics,
     );
     const catcow = Exercise(
-      name: 'Cat–Cow Flow',
+      name: 'Cat-Cow Flow',
       description: 'Alternate arching and rounding with your breath.',
       durationSec: 40,
       icon: Icons.self_improvement_rounded,
@@ -225,7 +225,7 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
     );
     const sumoSquats = Exercise(
       name: 'Sumo Squats',
-      description: 'Wide stance, toes out — targets inner thighs and glutes.',
+      description: 'Wide stance, toes out, targets inner thighs and glutes.',
       reps: 15,
       icon: Icons.airline_seat_legroom_reduced_rounded,
       muscle: MuscleGroup.glutes,
@@ -248,7 +248,7 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
     );
     const dbRow = Exercise(
       name: 'Dumbbell Row',
-      description: 'Row to the hip — pure lat pull.',
+      description: 'Row to the hip for a pure lat pull.',
       reps: 12,
       icon: Icons.fitness_center_rounded,
       muscle: MuscleGroup.back,
@@ -279,6 +279,10 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
       modality: ExerciseModality.dumbbell,
     );
 
+    // The minutes and kcal below are the original hand-written guesses. They
+    // ran about twice the real length of the moves, so the shown duration is
+    // worked out from the exercises (the same formula the plan sessions use),
+    // and the kcal keep each workout's own burn rate per minute.
     Workout w(
       String id,
       String title,
@@ -287,18 +291,20 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
       int min,
       int kcal,
       List<Exercise> ex,
-    ) =>
-        Workout(
-            id: id,
-            title: title,
-            category: c,
-            difficulty: d,
-            minutes: min,
-            calories: kcal,
-            exercises: ex);
+    ) {
+      final real = Workout.estimateMinutes(ex, Workout.defaultRestSeconds);
+      return Workout(
+          id: id,
+          title: title,
+          category: c,
+          difficulty: d,
+          minutes: real,
+          calories: (kcal / min * real).round(),
+          exercises: ex);
+    }
 
     return [
-      // ── QUICK (10–15 min) ─────────────────────────────────────
+      // ── QUICK (10-15 min) ─────────────────────────────────────
       w('w_q1', 'Morning Ignite', WorkoutCategory.beginner, Difficulty.beginner,
           12, 90,
           [warmup, squats, pushups, plank, cooldown]),
@@ -319,7 +325,7 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
           Difficulty.intermediate, 15, 120,
           [warmup, pushups, pikepu, dips, supermanHold, cooldown]),
 
-      // ── STANDARD (20–30 min) ──────────────────────────────────
+      // ── STANDARD (20-30 min) ──────────────────────────────────
       w('w_s1', 'Full Body Burn', WorkoutCategory.fullBody,
           Difficulty.intermediate, 22, 200,
           [warmup, squats, pushups, lunges, plank, bicycle, bridges, cooldown]),
@@ -360,7 +366,7 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
           Difficulty.beginner, 20, 150,
           [warmup, squats, pushups, bridges, plank, cooldown]),
 
-      // ── LONG (35–50 min) ─────────────────────────────────────
+      // ── LONG (35-50 min) ─────────────────────────────────────
       w('w_l1', 'Total Fitness', WorkoutCategory.fullBody, Difficulty.advanced,
           42, 380,
           [
@@ -402,7 +408,7 @@ class InMemoryWorkoutRepository implements WorkoutRepository {
           [catcow, downdog, childPose, hipFlexor, hamStretch,
            hamStretch, hipFlexor, downdog, cooldown]),
 
-      // ── PRO / HIGH-CALORIE (50–60 min) ───────────────────────
+      // ── PRO / HIGH-CALORIE (50-60 min) ───────────────────────
       w('w_p1', 'Peak Performance', WorkoutCategory.fullBody,
           Difficulty.advanced, 58, 520,
           [

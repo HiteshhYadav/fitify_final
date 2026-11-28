@@ -35,6 +35,10 @@ Then clamped for safety by how recently the user trained:
 | Within a month / this week | no extra clamp (3 to 6) |
 
 So a beginner who picks "Push My Limits" still starts at 4 sessions a week.
+The intensity cards in onboarding and Edit Preferences show this final number
+("3 workouts a week. Gentle pace to ease in", or "4 workouts a week while you
+get back into it" when the cap applies), from `PlanEngine.scheduleLine`, so the
+label always matches the plan.
 
 ## Step 2: split and weekdays
 
@@ -67,7 +71,9 @@ Goal flags:
 
 Session structure, always in this order:
 
-1. **Warm-up**: one cardio move, chosen by affinity to the user's preferred activities.
+1. **Warm-up**: one cardio move, chosen by affinity to the user's preferred
+   activities. The pick is **rotated** between sessions (by week and session
+   index), so the warm-up is not the same move every day.
 2. **Main block**: `3 + min(week / 2, 4)` exercises for the session's regions,
    plus 1 if `wantsMuscle`. Rotated by week and session index for variety.
 3. **Finishers**: only if `wantsFatLoss`, `1 + week / 3` HIIT moves.
@@ -81,7 +87,8 @@ Duplicates are removed, then volume is tuned:
   to 6-35 reps (muscle goals stay near 8-12; endurance goals go higher).
 
 Rest between exercises: **20 s** for fat loss, **60 s** for muscle, **40 s**
-otherwise.
+otherwise. The workout session screen counts down this rest (library workouts
+use 15 s).
 
 Preferred activities map to modalities (Home Fitness to dumbbell, Calisthenics,
 Stretching, Running to cardio, Yoga, HIIT, Mobility), and exercises matching
@@ -92,11 +99,21 @@ those modalities are ranked higher.
 `PlanProvider._buildProgram` builds the Home timeline:
 
 - **28 days, 4 stages of 7 days.**
-- Day `d` uses the engine's plan for week `(d - 1) / 7` (weeks 0 to 3) and
-  session number `(d - 1) mod sessionsPerWeek`. The weekly split is cycled
-  across every day of the timeline, and volume ramps each week.
-- Because the program only spans engine weeks 0 to 3, its difficulty goes from
-  Beginner to Intermediate. Advanced is reachable only after week 4.
+- **Rest days.** Only the weekdays in the Step 2 table are training days. A
+  program day that falls on any other weekday is a **rest day**: it has no
+  required session, only an optional recovery session the user can do if they
+  want to. So a 3-sessions-a-week plan shows
+  3 training days and 4 rest days in each 7-day stage, instead of a workout every
+  day.
+- A training day in week `(d - 1) / 7` (weeks 0 to 3) uses the engine's session
+  for that weekday in that week, so volume ramps each week.
+- **After day 28 the next block starts by itself.** The start date moves on by
+  whole 28-day blocks, the day ticks clear, and the engine keeps progressing:
+  block 2 uses engine weeks 4 to 7 (so Advanced becomes reachable), block 3
+  weeks 8 to 11, and so on. The title gains ", round 2". Calendar dates, the
+  streak and workout history are kept. A user returning after a long gap lands
+  on the right day of the right block. The block number is saved as `block` in
+  `planProgress`.
 - The program is cached and rebuilt only when the profile or progress changes,
   never on a widget rebuild.
 
@@ -122,7 +139,8 @@ Persisted as `planProgress` (locally and in Firestore):
 | `startDate` | When this plan began |
 | `completedIds` | Plan session ids that were finished |
 | `completedDates` | Calendar days (`YYYY-MM-DD`) with at least one workout |
-| `completedDays` | Program day numbers (1-28) that were finished |
+| `completedDays` | Program day numbers (1-28) that were finished in the current block |
+| `block` | Which 28-day block the user is in (0 = the first) |
 
 The plan itself is never stored; it is regenerated from the profile.
 
@@ -131,7 +149,9 @@ The plan itself is never stored; it is regenerated from the profile.
 - `currentDay` = days since `startDate` + 1, clamped to 1-28.
 - A day is **done** if its number is in `completedDays`, or it is before
   `currentDay` (the calendar has moved past it).
-- `activeDayNumber` = the first day from `currentDay` onward that is not done.
+- `activeDayNumber` = the first day from `currentDay` onward that is not done
+  **and is not a rest day**. Rest days are skipped, so the Start button always
+  points at a real training session.
 - So finishing the active day **immediately** activates the next one, even if
   the user does two workouts on the same date.
 
@@ -158,7 +178,7 @@ a provider reload.
 
 | Getter | Definition |
 |---|---|
-| `currentStreak` | Consecutive calendar days with a workout, ending today (or yesterday if today is not done yet). 0 with no history. |
+| `currentStreak` | Consecutive calendar days with a workout, ending today (or yesterday if today is not done yet). **A rest day does not break the streak**: it is skipped, not counted as a miss. 0 with no history. |
 | `completedDaysThisWeek` | Distinct days with a workout in the current Mon-Sun week |
 | `completedThisWeek` / `sessionsThisWeek` | Plan sessions done this week vs planned |
 | `weekProgress` | The ratio of the two |

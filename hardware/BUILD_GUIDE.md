@@ -7,7 +7,8 @@ previous stage works, so when something breaks you know exactly where.
 ## What you are building
 
 A small muscle sensor that measures the electrical activity of a muscle while
-you exercise, and sends it to the Fitify server over Wi-Fi.
+you exercise, and sends it to the Fitify server over Wi-Fi. The server is either
+the Fitify server on your laptop or the hosted one on AWS (stage 6 covers both).
 
 ```
   skin        Muscle BioAmp         10k / 20k            ESP32            Wi-Fi           laptop
@@ -23,9 +24,12 @@ electrodes -> Patchy (amplifies) -> divider (5 V to -> (reads it 2000 -> (phone 
   not optional.
 - The **ESP32** is a small computer with Wi-Fi. It reads the voltage and sends
   it to the laptop.
-- **"Pairing"** here is not Bluetooth. The ESP32 and the laptop join the **same
-  Wi-Fi network** (a phone hotspot), and the ESP32 sends data to the laptop's
-  address on that network. The phone app never talks to the sensor directly.
+- **"Pairing"** here is not Bluetooth. With a laptop server, the ESP32 and the
+  laptop join the **same Wi-Fi network** (a phone hotspot). The server shouts its
+  address on that network every 2 seconds and the ESP32 picks it up, so you never
+  type an address. With the hosted server, the ESP32 posts to the server's
+  `https://` address over the hotspot's internet. Either way, the phone app never
+  talks to the sensor directly: it talks to the server.
 
 ## 1. Shopping list
 
@@ -50,10 +54,11 @@ Buy these for one sensor. "Spare" items are cheap and save a trip if one breaks.
 **Later (not needed now):** a second Patchy + another 10k/20k/10nF set for
 left/right balance, a small box and a strap for the ESP32.
 
-**You don't need** the LEDs, push buttons, 100 nF / 10 uF capacitors or the
-LiPo + charger + boost converter from the older list in
-[`docs/EMG_HARDWARE.md`](../docs/EMG_HARDWARE.md). The ESP32's built-in blue LED
-is used instead, and a power bank replaces the battery circuit.
+**You don't need** external LEDs, push buttons, 100 nF / 10 uF capacitors or a
+LiPo + charger + boost converter (they were on an early draft of the list). The
+ESP32's built-in blue LED is used instead, and a power bank replaces the battery
+circuit. This section is the only shopping list; [`docs/EMG_HARDWARE.md`](../docs/EMG_HARDWARE.md)
+explains the design.
 
 ## 2. Safety rules (read before stage 5)
 
@@ -241,39 +246,65 @@ the top of the sketch.)
 The Serial Monitor also printed `Measured sample rate: ... Hz`. It should say
 about **2000**. That is "step 2" (a verified sample rate).
 
-### Stage 6: send it over Wi-Fi to the laptop
+### Stage 6: send it over Wi-Fi to the server
+
+Pick the server first:
+
+- **Laptop server (default, best for building and testing).** Leave
+  `FITIFY_SERVER_URL` **unset**. The server announces itself and the ESP32 finds it.
+- **Hosted server (the phone app's server, no laptop needed).** Set
+  `FITIFY_SERVER_URL` **and** `FITIFY_DEVICE_KEY` (step 5 below).
 
 1. **Hotspot.** Turn on a phone hotspot. It must be **2.4 GHz** (on iPhone turn
-   on **Maximise Compatibility**; on Android set the band to 2.4 GHz). Connect
-   the **laptop** to that hotspot.
-2. **Laptop address.** Windows: run `ipconfig` and copy the **IPv4 Address**
-   under "Wireless LAN adapter Wi-Fi" (looks like `172.20.10.2` or
-   `192.168.43.12`). Mac: `ipconfig getifaddr en0`.
-3. **Windows firewall.** Settings > Network & internet > Wi-Fi > (the hotspot) >
-   set **Network profile type: Private**. When Windows asks whether to allow
-   Python, click **Allow**.
-4. **Start the receiver** from the repo folder:
+   on **Maximise Compatibility**; on Android set the band to 2.4 GHz). For a
+   laptop server, connect the **laptop** to the same hotspot. For the hosted
+   server the hotspot needs mobile data.
+2. **Laptop address (only to check the result in a browser).** Windows: run
+   `ipconfig` and copy the **IPv4 Address** under "Wireless LAN adapter Wi-Fi"
+   (looks like `172.20.10.2` or `192.168.43.12`). Mac: `ipconfig getifaddr en0`.
+   The ESP32 does **not** need it.
+3. **Firewall (laptop server).** The server broadcasts `FITIFY1 <port>` on
+   **UDP 47800** and the ESP32 listens for it, so the firewall must not block UDP
+   47800 (and must allow TCP 8000 for the data). Windows: Settings > Network &
+   internet > Wi-Fi > (the hotspot) > set **Network profile type: Private**, and
+   click **Allow** when Windows asks whether to allow Python.
+4. **Start the server** from the repo folder:
    - Windows: `py -3.11 scripts\emg_receiver.py`
    - Mac: `.venv312/bin/python scripts/emg_receiver.py`
 
    (If `scripts/analysis_server.py` is already running, skip this: it includes
-   the receiver. Don't run both, they share port 8000.)
+   the receiver and the same beacon. Don't run both, they share port 8000.)
 5. **Configure the ESP32.** In File Explorer / Finder, open
    `hardware/fitify_emg/`, copy `config.example.h` and rename the copy to
-   **`config.h`**. Edit it: hotspot name, password (both case-sensitive), and
-   `FITIFY_SERVER_URL "http://<laptop address>:8000"`. `config.h` is
-   gitignored, so the password is never committed.
+   **`config.h`**. Edit it: hotspot name and password (both case-sensitive).
+   - **Laptop server:** change nothing else. Do not set `FITIFY_SERVER_URL`.
+     (To pin one address instead, set `FITIFY_SERVER_URL "http://<laptop address>:8000"`.)
+   - **Hosted server only:** uncomment and set
+     `FITIFY_SERVER_URL "https://<server address>"` (no `/` at the end) and
+     `FITIFY_DEVICE_KEY` to the same value as `FITIFY_DEVICE_KEY` in the
+     server's `deploy/.env` (see [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md)).
+
+   `config.h` is gitignored, so the password and the key are never committed.
 6. Close and reopen the sketch in Arduino IDE (so it sees `config.h`), then
    **Upload**. Open the **Serial Monitor** (not the Plotter).
 
-**Checkpoint:** within a few seconds:
-`Wi-Fi connected. ESP32 address ...`, then every 5 s a line like
-`rate 2000 Hz | sent 50 packets | failed 0 | ...`. In a browser on the laptop,
-`http://127.0.0.1:8000/emg/status` shows `"connected": true`.
+**Checkpoint:** within a few seconds you see `Wi-Fi connected. ESP32 address ...`.
+On a laptop server, then `Found the Fitify server: sending to http://...`. Every
+5 s there is a status line like
+`rate 2000 Hz | sent 25 packets | failed 0 | ...`. The `sent` number counts
+packets since boot: it grows by about 25 every 5 s to a laptop (2000 samples a
+second in packets of 400 is 5 packets a second) and by about 10 every 5 s to the
+hosted server (packets of 1000 is 2 a second). `failed` should stay 0. In a
+browser on the laptop, `http://127.0.0.1:8000/emg/status` shows
+`"connected": true` (with login turned off, as on a laptop).
 
-7. **Live graph:** `py -3.11 scripts\emg_live_view.py` (Mac:
+7. **Live graph (laptop server):** `py -3.11 scripts\emg_live_view.py` (Mac:
    `.venv312/bin/python scripts/emg_live_view.py`). Flex: the green envelope
-   jumps. This is "step 4" in the plan.
+   (band-passed, rectified, smoothed) rises in one clean hump per flex, and
+   the blue band is the filtered signal. The axes only grow, so the graph does
+   not rescale while you watch. The title shows how much was rejected
+   (clipped, spiked or lost samples). This is "step 4" in the plan. With the hosted server, use the
+   Muscle Monitoring screen in the app instead.
 
 ### Stage 7: go wireless
 
@@ -304,9 +335,12 @@ setup for every demo with people.
 | "Almost 0 V" | D34 not on row 15, Patchy unpowered (check VIN and GND), or the 10k isn't between row 10 and row 15. |
 | Envelope doesn't rise when flexing | Poor skin contact (clean skin, fresh electrodes), Patchy across the muscle instead of along it, reference not on bone, or flexing during the 3 s blink (press EN and stay relaxed). |
 | Envelope is high and wobbly even when relaxed | Laptop on its charger or near a power adapter (mains hum), cables swinging, or loose electrodes. Run from the power bank. |
-| Envelope flat at a high value, "clipping" in the live graph | Electrode came off or the signal is maxing out. Re-stick the electrodes, check the divider (stage 3). |
+| Envelope flat at a high value, "clipping" in the live graph (the app shades clipped stretches and leaves them out of the numbers) | Electrode came off or the signal is maxing out. Re-stick the electrodes, check the divider (stage 3). |
 | `Wi-Fi: connecting ...` forever | Look at the scan list printed at boot and the `last failure` reason. Hotspot not in the scan: it's 5 GHz, off, or the name in `config.h` differs. `ASSOC_TOOMANY`: the hotspot is full, so raise its device limit or disconnect a device. `AUTH_FAIL` / handshake timeout: wrong password in `config.h`. |
-| Wi-Fi connected but `failed` keeps rising, or `/emg/status` says no data | Wrong address in `FITIFY_SERVER_URL`, laptop not on the same hotspot, receiver not running, Windows firewall (network not set to Private), or a `/` at the end of the URL. |
+| Wi-Fi connected but the Serial Monitor says `Waiting for the laptop` | Laptop server: the laptop is not on the same hotspot, the server is not running, or the firewall blocks UDP 47800. If you set `FITIFY_SERVER_URL` for a laptop, remove it. |
+| Wi-Fi connected but `failed` keeps rising, or `/emg/status` says no data | Wrong address in `FITIFY_SERVER_URL`, laptop not on the same hotspot, receiver not running, Windows firewall (network not set to Private), or a `/` at the end of the URL. The status line also prints the last failure reason. |
+| Hosted server answers `403` (`unknown device`) | `FITIFY_DEVICE_KEY` in `config.h` differs from the one in the server's `deploy/.env`. |
+| Hosted server: TLS error in the failure line | The URL must be `https://` with the exact name Caddy has a certificate for (`FITIFY_DOMAIN`). The firmware trusts the Let's Encrypt roots in `le_roots.h`. |
 | `dropped` or `late` keep rising | Weak Wi-Fi: move the hotspot closer. |
 
 ## 8. Where the files are
@@ -314,15 +348,19 @@ setup for every demo with people.
 | File | What it is |
 |---|---|
 | `hardware/fitify_emg/fitify_emg.ino` | The firmware (USB and Wi-Fi modes) |
-| `hardware/fitify_emg/config.example.h` | Template for Wi-Fi settings |
-| `scripts/emg_receiver.py` | Receives the ESP32 stream on the laptop (`/emg/ingest`, `/emg/status`, `/emg/latest`) |
-| `models/emg_signal.py` | Filtering and envelope (numpy) |
+| `hardware/fitify_emg/config.example.h` | Template for Wi-Fi settings, the server URL and the device key |
+| `hardware/fitify_emg/le_roots.h` | Let's Encrypt root certificates, used to check the hosted server's HTTPS certificate |
+| `scripts/emg_receiver.py` | Receives the ESP32 stream (`/emg/ingest`, `/emg/status`, `/emg/latest`, timed sessions) and announces itself on UDP 47800 |
+| `models/emg_signal.py` | Band-pass, mains notch, artifact rejection, envelope, calibration, reps and fatigue (numpy and scipy) |
+| `scripts/test_emg_signal.py` | Checks the above on synthetic signals (`.venv312/bin/python scripts/test_emg_signal.py`) |
 | `scripts/emg_live_view.py` | Live graph |
 | `hardware/esp32_bioamp_bench_test/` | The first bench-test sketch, kept as-is |
 
 ## 9. After this works
 
-Following the build order in [`docs/EMG_HARDWARE.md`](../docs/EMG_HARDWARE.md):
-MVC calibration (to turn the envelope into "% of your maximum"), syncing with
-the workout video, the second sensor on D35 for left/right balance, and finally
-real values in the app's EMG screen. Those need team decisions first.
+The app's **Analyze > Muscle Monitoring** screen runs timed sessions for 8
+exercises (hammer curl, pull-up, push-up, shoulder press, lateral raise, squat,
+RDL, plank): relax 5 s, squeeze as hard as you can for 5 s (this calibrates the
+session), then record. See [`docs/EMG_HARDWARE.md`](../docs/EMG_HARDWARE.md) for
+the design and what is not built yet (syncing with the workout video, and a
+second sensor on D35 for left/right balance).

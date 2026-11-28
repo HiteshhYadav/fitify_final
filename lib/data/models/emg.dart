@@ -152,6 +152,8 @@ class EmgLiveState {
     this.effortNow = 0,
     this.level = 0,
     this.trace = const [],
+    this.traceWindowS = 8,
+    this.traceHz = 20,
     this.contractions = 0,
     this.failure,
     this.report,
@@ -164,9 +166,15 @@ class EmgLiveState {
   final double effortNow; // % of max
   final double level; // raw signal level during calibration (ADC counts)
   final List<double> trace; // last ~8 s of effort %, oldest first
+  final double traceWindowS; // seconds a full trace covers (fixed x scale)
   final int contractions;
   final String? failure; // "weak_squeeze" | "sensor_lost"
   final EmgSessionReport? report;
+
+  /// Points in a full trace window; a shorter trace is right-aligned to it.
+  int get traceWindowPoints => math.max(2, (traceWindowS * traceHz).round());
+
+  final int traceHz;
 
   double get phaseProgress =>
       phaseTotal <= 0 ? 0 : (1 - phaseLeft / phaseTotal).clamp(0.0, 1.0);
@@ -185,6 +193,10 @@ class EmgLiveState {
       effortNow: _d(j['effort_now']),
       level: _d(j['level']),
       trace: _doubles(j['trace']),
+      traceWindowS: j['trace_window_s'] is num && (j['trace_window_s'] as num) > 0
+          ? (j['trace_window_s'] as num).toDouble()
+          : 8,
+      traceHz: (j['trace_hz'] as num?)?.toInt() ?? 20,
       contractions: (j['contractions'] as num?)?.toInt() ?? 0,
       failure: j['reason'] as String?,
       report: rep is Map
@@ -210,6 +222,23 @@ class EmgContraction {
       EmgContraction(_d(j['start_s']), _d(j['end_s']), _d(j['peak']));
 }
 
+/// A stretch of the recording the server rejected (clipping, a cable knock,
+/// lost packets), in seconds from its start. The chart shades it.
+class EmgSpan {
+  const EmgSpan(this.start, this.end);
+  final double start;
+  final double end;
+
+  Map<String, dynamic> toJson() => {'start_s': start, 'end_s': end};
+  factory EmgSpan.fromJson(Map<String, dynamic> j) =>
+      EmgSpan(_d(j['start_s']), _d(j['end_s']));
+}
+
+List<EmgSpan> _spans(Object? v) => [
+  for (final e in (v as List? ?? const []))
+    if (e is Map) EmgSpan.fromJson(Map<String, dynamic>.from(e)),
+];
+
 /// The finished session: everything the report screen draws, all computed by
 /// the server from the real signal.
 class EmgSessionReport {
@@ -229,6 +258,7 @@ class EmgSessionReport {
     required this.mdfTimes,
     required this.mdfHz,
     required this.zones,
+    this.artifacts = const [],
   });
 
   final String id;
@@ -246,6 +276,11 @@ class EmgSessionReport {
   final List<double> mdfTimes;
   final List<double> mdfHz;
   final Map<String, double> zones; // rest / light / moderate / hard, seconds
+  final List<EmgSpan> artifacts; // rejected stretches (timeline is bridged)
+
+  /// Seconds of the recording that were rejected.
+  double get artifactSeconds =>
+      artifacts.fold(0.0, (a, s) => a + math.max(0, s.end - s.start));
 
   EmgExercise? get exercise => EmgExercise.fromSlug(exerciseSlug);
   List<double> get repPeaks => [for (final c in contractions) c.peak];
@@ -309,6 +344,7 @@ class EmgSessionReport {
       mdfTimes: _doubles(j['mdf_times']),
       mdfHz: _doubles(j['mdf_hz']),
       zones: _zones(j['zones']),
+      artifacts: _spans(j['artifacts']),
     );
   }
 
@@ -329,6 +365,7 @@ class EmgSessionReport {
     'mdfTimes': mdfTimes,
     'mdfHz': mdfHz,
     'zones': zones,
+    'artifacts': [for (final s in artifacts) s.toJson()],
   };
 
   factory EmgSessionReport.fromJson(Map<String, dynamic> j) => EmgSessionReport(
@@ -351,6 +388,7 @@ class EmgSessionReport {
     mdfTimes: _doubles(j['mdfTimes']),
     mdfHz: _doubles(j['mdfHz']),
     zones: _zones(j['zones']),
+    artifacts: _spans(j['artifacts']),
   );
 }
 

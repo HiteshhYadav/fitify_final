@@ -1,5 +1,5 @@
 """
-Fitify ML — Stage 4: Training
+Fitify ML - Stage 4: Training
 Trains the pose-landmark classifier with class-weighted loss, early stopping
 on validation accuracy, then a SINGLE held-out test evaluation producing a
 classification report + confusion matrix. Exports best model to ONNX.

@@ -24,8 +24,15 @@ class OnboardingProvider extends ChangeNotifier {
   bool _loaded = false;
   bool get isLoaded => _loaded;
 
+  // Bumped on every sign-in load and sign-out. A slow profile read for a
+  // previous account sees a different number when it returns and is dropped,
+  // so a fast account switch can never show one user's answers to the next.
+  int _loadGen = 0;
+
   Future<void> _hydrate() async {
+    final gen = _loadGen;
     final saved = await _storage.loadProfile();
+    if (gen != _loadGen) return; // a sign-in / sign-out took over
     if (saved != null) {
       _profile = saved;
     }
@@ -40,17 +47,20 @@ class OnboardingProvider extends ChangeNotifier {
     // Reset without notifying: an intermediate blank profile would fire the
     // PlanProvider proxy and overwrite the returning user's saved plan
     // progress. Notify once, after the real profile is loaded.
+    final gen = ++_loadGen;
     _loaded = false;
     _profile = _blank;
     final saved = await _storage.loadProfile();
+    if (gen != _loadGen) return; // a newer sign-in / sign-out took over
     if (saved != null) _profile = saved;
     _loaded = true;
     notifyListeners();
   }
 
-  /// Drop all in-memory onboarding state (sign-out). No cloud write — the
+  /// Drop all in-memory onboarding state (sign-out). No cloud write: the
   /// account keeps its own cloud/uid-scoped data for when it signs back in.
   void reset() {
+    _loadGen++;
     _profile = _blank;
     _loaded = true;
     _storage.clearUserCache();

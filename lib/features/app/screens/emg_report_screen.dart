@@ -47,7 +47,25 @@ class EmgReportScreen extends StatelessWidget {
         child: SafeArea(
           bottom: false,
           child: r == null
-              ? const Center(child: CircularProgressIndicator())
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      IconButton(
+                        tooltip: 'Back',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 20,
+                        ),
+                      ),
+                      const Expanded(
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    ],
+                  ),
+                )
               : ScrollConfiguration(
                   behavior: const EmgScrollBehavior(),
                   child: _Report(report: r),
@@ -72,6 +90,12 @@ class _Report extends StatelessWidget {
         : [
             for (final c in r.contractions)
               (c.start / r.durationS, c.end / r.durationS),
+          ];
+    final gaps = r.durationS <= 0
+        ? const <(double, double)>[]
+        : [
+            for (final g in r.artifacts)
+              (g.start / r.durationS, g.end / r.durationS),
           ];
     final insights = emgInsights(r);
     final earlyLate = r.earlyVsLate;
@@ -100,16 +124,33 @@ class _Report extends StatelessWidget {
         _Section(
           title: 'Effort',
           trailing: '% of your max',
-          child: EmgLineChart(
-            values: thinForDisplay(r.timeline),
-            minY: 0,
-            maxY: topY,
-            height: 160,
-            bands: bands,
-            // Label only 0 and the top: the middle line can land on odd values.
-            yLabel: (v) => v == 0 || v == topY ? '${v.round()}%' : '',
-            xStartLabel: '0s',
-            xEndLabel: '${r.durationS}s',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              EmgLineChart(
+                values: r.timeline,
+                minY: 0,
+                maxY: topY,
+                height: 160,
+                bands: bands,
+                gaps: gaps,
+                yLabel: (v) => '${v.round()}%',
+                xStartLabel: '0s',
+                xEndLabel: '${r.durationS}s',
+              ),
+              if (gaps.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  'Shaded: ${r.artifactSeconds.toStringAsFixed(1)} s of signal '
+                  'removed (cable movement, clipping or lost data). The line '
+                  'is joined across it.',
+                  style: AppTextStyles.caption.copyWith(
+                    fontSize: 11.5,
+                    color: AppColors.textTertiary,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         if (!hold && r.contractions.length >= 2)
@@ -155,13 +196,13 @@ class _Summary extends StatelessWidget {
         'Peak effort',
         '${r.peak.round()}',
         '%',
-        effortZoneColor(effortZone(r.peak)),
+        effortZoneTextColor(effortZone(r.peak)),
       ),
       _Cell(
         'Avg effort',
         '${r.avgWorking.round()}',
         '%',
-        effortZoneColor(effortZone(r.avgWorking)),
+        effortZoneTextColor(effortZone(r.avgWorking)),
       ),
       r.kind == EmgKind.hold
           ? _Cell(

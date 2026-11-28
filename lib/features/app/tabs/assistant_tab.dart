@@ -19,15 +19,34 @@ class _AssistantTabState extends State<AssistantTab> {
   final _controller = TextEditingController();
   final _scroll = ScrollController();
 
+  // Rows last rendered (messages + typing bubble). When it changes (a sent
+  // message, the typing bubble, a reply) the list scrolls to the newest one.
+  int _lastRowCount = -1;
+
   void _send(String text) {
-    if (text.trim().isEmpty) return;
-    context.read<AssistantProvider>().send(text);
+    final provider = context.read<AssistantProvider>();
+    // While the coach is still replying the provider ignores new messages,
+    // so keep the text in the box instead of silently losing it.
+    if (text.trim().isEmpty || provider.typing) return;
+    provider.send(text);
     _controller.clear();
+  }
+
+  void _scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(_scroll.position.maxScrollExtent + 120,
-            duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
-      }
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.animateTo(_scroll.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300), curve: Curves.easeOut);
+      // Long replies can grow the extent after layout; settle once more.
+      Future.delayed(const Duration(milliseconds: 320), () {
+        if (!mounted || !_scroll.hasClients) return;
+        final end = _scroll.position.maxScrollExtent;
+        if (_scroll.position.pixels < end) {
+          _scroll.animateTo(end,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut);
+        }
+      });
     });
   }
 
@@ -42,6 +61,11 @@ class _AssistantTabState extends State<AssistantTab> {
   Widget build(BuildContext context) {
     final provider = context.watch<AssistantProvider>();
     final messages = provider.messages;
+    final rowCount = messages.length + (provider.typing ? 1 : 0);
+    if (rowCount != _lastRowCount) {
+      _lastRowCount = rowCount;
+      _scrollToEnd();
+    }
 
     return SafeArea(
       bottom: false,
@@ -80,7 +104,7 @@ class _AssistantTabState extends State<AssistantTab> {
             child: ListView.builder(
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-              itemCount: messages.length + (provider.typing ? 1 : 0),
+              itemCount: rowCount,
               itemBuilder: (context, i) {
                 if (i == messages.length) return const _TypingBubble();
                 return _Bubble(message: messages[i]);
@@ -121,7 +145,11 @@ class _AssistantTabState extends State<AssistantTab> {
                 ],
               ),
             ),
-          _InputBar(controller: _controller, onSend: _send),
+          _InputBar(
+            controller: _controller,
+            onSend: _send,
+            busy: provider.typing,
+          ),
         ],
       ),
     );
@@ -138,7 +166,7 @@ class _Bubble extends StatelessWidget {
     final dark = AppColors.isDark;
     // Coach bubble: black glass in dark, frosted white in light.
     final coachFill = dark
-        ? const Color(0xFF191B21)
+        ? AppColors.surface
         : Colors.white.withValues(alpha: 0.62);
     final coachBorder = dark
         ? Colors.white.withValues(alpha: 0.06)
@@ -166,7 +194,7 @@ class _Bubble extends StatelessWidget {
             BoxShadow(
               color: dark
                   ? Colors.black.withValues(alpha: 0.30)
-                  : const Color(0xFF1B2559).withValues(alpha: 0.06),
+                  : AppColors.shadowTint.withValues(alpha: 0.06),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -182,8 +210,8 @@ class _Bubble extends StatelessWidget {
 }
 
 /// Renders coach text with light markdown: **bold** runs and `- ` bullet lines,
-/// so replies read as formatted points rather than one grey blob. No package —
-/// keeps the app light.
+/// so replies read as formatted points rather than one grey blob. No package,
+/// which keeps the app light.
 class _CoachText extends StatelessWidget {
   const _CoachText({required this.text, required this.color});
   final String text;
@@ -233,7 +261,7 @@ class _CoachText extends StatelessWidget {
     );
   }
 
-  // Split a line on **…** into bold / normal spans.
+  // Split a line on **...** into bold / normal spans.
   List<TextSpan> _spans(String line, TextStyle base) {
     final spans = <TextSpan>[];
     final re = RegExp(r'\*\*(.+?)\*\*');
@@ -262,7 +290,7 @@ class _TypingBubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         decoration: BoxDecoration(
           color: dark
-              ? const Color(0xFF191B21)
+              ? AppColors.surface
               : Colors.white.withValues(alpha: 0.60),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
@@ -298,19 +326,30 @@ class _Dot extends StatelessWidget {
 }
 
 class _InputBar extends StatelessWidget {
-  const _InputBar({required this.controller, required this.onSend});
+  const _InputBar({
+    required this.controller,
+    required this.onSend,
+    required this.busy,
+  });
   final TextEditingController controller;
   final ValueChanged<String> onSend;
+
+  /// The coach is replying: the send button dims and ignores taps.
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final dark = AppColors.isDark;
+    // MainShell uses extendBody, so with the keyboard closed this padding is
+    // the floating dock's height (keeps the composer above the dock). With the
+    // keyboard open, Scaffold already shrinks the body to the keyboard top
+    // and reports 0 here, so there's no double gap above the keyboard.
+    final bottom = MediaQuery.paddingOf(context).bottom;
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: Container(
-          padding: EdgeInsets.fromLTRB(
-              16, 10, 16, 10 + MediaQuery.of(context).padding.bottom),
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + bottom),
           decoration: BoxDecoration(
             color: dark
                 ? AppColors.background.withValues(alpha: 0.92)
@@ -348,14 +387,26 @@ class _InputBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          GestureDetector(
-            onTap: () => onSend(controller.text),
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: const BoxDecoration(
-                  gradient: AppColors.accentGradient, shape: BoxShape.circle),
-              child: const Icon(Icons.arrow_upward_rounded, color: Colors.white),
+          Semantics(
+            button: true,
+            enabled: !busy,
+            label: 'Send message',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: busy ? null : () => onSend(controller.text),
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 150),
+                opacity: busy ? 0.45 : 1,
+                child: Container(
+                  width: 46,
+                  height: 46,
+                  decoration: const BoxDecoration(
+                      gradient: AppColors.accentGradient,
+                      shape: BoxShape.circle),
+                  child: const Icon(Icons.arrow_upward_rounded,
+                      color: Colors.white),
+                ),
+              ),
             ),
           ),
           ],

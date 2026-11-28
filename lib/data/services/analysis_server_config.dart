@@ -29,3 +29,27 @@ Future<Map<String, String>> serverHeaders() async {
     return const {};
   }
 }
+
+/// Server-relative form of a URL the analysis server handed out (for example
+/// `/video/abc`). Stored instead of the full URL so a saved report still plays
+/// on another device or after the server moves. Anything that is not an
+/// http(s) URL is returned unchanged.
+String serverRelativePath(String url) {
+  final uri = Uri.tryParse(url);
+  if (uri == null || !uri.hasScheme || !uri.scheme.startsWith('http')) {
+    return url;
+  }
+  return uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+}
+
+/// Full URL for a server path against the CURRENT server base. Old reports
+/// saved with a full host (for example `http://10.0.2.2:8000/video/abc`) are
+/// re-pointed at today's server; relative paths are joined onto it.
+String resolveServerUrl(String pathOrUrl, {String? base}) {
+  final root = base ?? kAnalysisServer;
+  final relative = serverRelativePath(pathOrUrl);
+  if (!relative.startsWith('/')) return pathOrUrl;
+  final trimmed =
+      root.endsWith('/') ? root.substring(0, root.length - 1) : root;
+  return '$trimmed$relative';
+}

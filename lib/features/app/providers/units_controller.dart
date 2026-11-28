@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../data/services/local_storage_service.dart';
 
-/// Metric ⇄ Imperial unit preference, persisted. Provides display formatters so
+/// Metric / Imperial unit preference, persisted. Provides display formatters so
 /// every weight/height in the app renders in the user's chosen units.
 class UnitsController extends ChangeNotifier {
   UnitsController(this._storage) {
@@ -39,12 +39,15 @@ class UnitsController extends ChangeNotifier {
   String get weightUnit => _imperial ? 'lb' : 'kg';
 
   /// Height in display units (input is cm).
-  String height(num cm) => _imperial ? _ftIn(cm) : '${cm.round()} cm';
+  String height(num cm) => _imperial ? ftIn(cm) : '${cm.round()} cm';
 
-  static String _ftIn(num cm) {
-    final totalInches = cm / 2.54;
+  /// Round to whole inches FIRST, then split, so 182 cm reads 6'0" rather
+  /// than 5'12".
+  @visibleForTesting
+  static String ftIn(num cm) {
+    final totalInches = (cm / 2.54).round();
     final ft = totalInches ~/ 12;
-    final inch = (totalInches % 12).round();
+    final inch = totalInches % 12;
     return "$ft'$inch\"";
   }
 }

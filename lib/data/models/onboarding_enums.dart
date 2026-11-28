@@ -52,7 +52,7 @@ enum DesiredShape {
 enum WorkoutRecency {
   thisWeek('This Week', Icons.today_rounded),
   withinMonth('Within Last Month', Icons.calendar_month_rounded),
-  threeToSixMonths('3–6 Months Ago', Icons.history_rounded),
+  threeToSixMonths('3-6 Months Ago', Icons.history_rounded),
   moreThanSixMonths('More Than 6 Months Ago', Icons.hourglass_empty_rounded),
   never('Never Worked Out', Icons.spa_rounded);
 

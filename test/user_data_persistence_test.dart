@@ -5,6 +5,7 @@ import 'package:fitify/data/models/analysis.dart';
 import 'package:fitify/data/models/chat_message.dart';
 import 'package:fitify/data/models/onboarding_enums.dart';
 import 'package:fitify/data/models/user_profile.dart';
+import 'package:fitify/data/services/analysis_server_config.dart';
 import 'package:fitify/data/services/local_storage_service.dart';
 import 'package:fitify/features/app/providers/plan_provider.dart';
 
@@ -65,7 +66,10 @@ void main() {
       signalUnit: 'elbow angle',
     );
 
-    final back = AnalysisReport.fromJson(original.toJson());
+    final json = original.toJson();
+    // Stored without the host, so it plays on any device / server address.
+    expect(json['overlayVideoPath'], '/video/job42');
+    final back = AnalysisReport.fromJson(json);
 
     expect(back.id, 'r1');
     expect(back.exercise, AnalyzableExercise.pushUp);
@@ -76,8 +80,9 @@ void main() {
     expect(back.issues.single.title, 'Hips sagging');
     expect(back.recommendations, ['Brace your core']);
     expect(back.repCount, 12);
-    // The generated analysis video reference must survive.
-    expect(back.overlayVideoPath, 'http://127.0.0.1:8000/video/job42');
+    // The generated analysis video reference must survive, resolved against
+    // the current analysis server.
+    expect(back.overlayVideoPath, '$kAnalysisServer/video/job42');
     expect(back.overlayIsNetwork, isTrue);
     expect(back.confidence, closeTo(0.94, 1e-9));
     expect(back.avgRom, closeTo(0.71, 1e-9));
@@ -100,7 +105,9 @@ void main() {
   test('completing a workout writes progress AND exercise-level history once',
       () async {
     final storage = _CapturingStorage();
-    final plan = PlanProvider(storage)..updateProfile(profile);
+    // A fixed Monday (a training day), so the active day is today.
+    final plan = PlanProvider(storage, now: () => DateTime(2026, 11, 23, 9))
+      ..updateProfile(profile);
     for (var i = 0; i < 5; i++) { await Future<void>.delayed(Duration.zero); }
 
     final session = plan.activeDaySession!;

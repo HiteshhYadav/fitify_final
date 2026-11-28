@@ -1,5 +1,5 @@
 @startuml Fitify_TechStack
-title Fitify — Technology Stack
+title Fitify: Technology Stack
 
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12

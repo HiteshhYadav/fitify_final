@@ -8,12 +8,48 @@ import 'analysis_server_config.dart';
 /// Talks to the EMG endpoints on the analysis server (scripts/emg_receiver.py).
 /// Every call fails soft: callers get null / offline instead of an exception,
 /// and the UI says so. Nothing is ever made up when the server is away.
+/// Where the sensor link breaks, if it does.
+enum EmgLink {
+  /// Server reachable and the sensor is sending data.
+  streaming,
+
+  /// Server reachable, but no sensor data is arriving.
+  noSensorData,
+
+  /// The Fitify server itself could not be reached (or answered an error).
+  serverUnreachable,
+}
+
+/// One answer from `GET /emg/status`, with the reason it is offline.
+class EmgStatusCheck {
+  const EmgStatusCheck({required this.sensor, required this.link});
+
+  static const unreachable = EmgStatusCheck(
+    sensor: EmgSensorStatus.offline,
+    link: EmgLink.serverUnreachable,
+  );
+
+  final EmgSensorStatus sensor;
+  final EmgLink link;
+
+  bool get connected => link == EmgLink.streaming;
+  String? get device => sensor.device;
+
+  bool sameAs(EmgStatusCheck? o) =>
+      o != null && o.link == link && o.device == device;
+}
+
+/// Points per second of the live envelope the server sends.
+const kEmgLiveEnvHz = 25;
+
 class EmgApi {
   const EmgApi();
 
   static const _timeout = Duration(seconds: 3);
 
-  Future<EmgSensorStatus> status() async {
+  /// The sensor status plus WHY it is offline, so the UI can tell "the
+  /// server is away" apart from "the server is up but no sensor is streaming".
+  Future<EmgStatusCheck> status() async {
     try {
       final res = await http
           .get(
@@ -21,17 +57,23 @@ class EmgApi {
             headers: await serverHeaders(),
           )
           .timeout(_timeout);
-      if (res.statusCode != 200) return EmgSensorStatus.offline;
-      return EmgSensorStatus.fromJson(
+      if (res.statusCode != 200) return EmgStatusCheck.unreachable;
+      final sensor = EmgSensorStatus.fromJson(
         jsonDecode(res.body) as Map<String, dynamic>,
       );
+      return EmgStatusCheck(
+        sensor: sensor,
+        link: sensor.connected ? EmgLink.streaming : EmgLink.noSensorData,
+      );
     } catch (_) {
-      return EmgSensorStatus.offline;
+      return EmgStatusCheck.unreachable;
     }
   }
 
-  /// The last few seconds of the raw signal envelope (ADC counts, oldest
-  /// first) for the home screen's live line. Empty when there is no data.
+  /// The last few seconds of the signal envelope for the home screen's live
+  /// line: band-passed, mains-notched, rectified and smoothed on the server at
+  /// [kEmgLiveEnvHz] points a second (ADC counts, oldest first). Clipped or
+  /// lost stretches are already bridged out. Empty when there is no data.
   Future<List<double>> liveSignal({double seconds = 4}) async {
     try {
       final res = await http

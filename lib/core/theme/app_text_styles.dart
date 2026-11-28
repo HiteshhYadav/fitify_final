@@ -3,7 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app_colors.dart';
 
-/// Typography for Fitify — an "athletic premium" pairing:
+/// Typography for Fitify, an "athletic premium" pairing:
 /// - **Space Grotesk** for display/headings/buttons (modern, sporty grotesk).
 /// - **Inter** for body/UI text (the clean, SF-like workhorse).
 /// - **Bebas Neue** for big stat numbers (condensed, scoreboard energy).

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -24,6 +25,7 @@ class OnboardingScaffold extends StatelessWidget {
     this.buttonLabel = 'Next',
     this.canProceed = true,
     this.centerContent = false,
+    this.busy = false,
   });
 
   final int step; // 1-based
@@ -43,73 +45,101 @@ class OnboardingScaffold extends StatelessWidget {
   final bool canProceed;
   final bool centerContent;
 
+  /// Shows a spinner on the CTA and ignores taps while work is in flight.
+  final bool busy;
+
   @override
   Widget build(BuildContext context) {
     final canPop = Navigator.of(context).canPop();
-    return Scaffold(
-      backgroundColor: AppColors.onbBackground,
-      body: AmbientBackground(
-        child: Stack(
-        children: [
-          const _SlashDecoration(),
-          SafeArea(
-            child: Padding(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: AppSpacing.screenH),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 8),
-                  Row(
+    // Short screen (small phone, or the keyboard is up): drop the tip box so
+    // the heading, field and button still fit without overflowing.
+    final media = MediaQuery.of(context);
+    final compact = media.size.height - media.viewInsets.bottom < 460;
+    // Onboarding is always light, even when dark mode is saved: force the
+    // light background and dark status-bar icons to match the onb* text.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: AppColors.onbBackground,
+        body: AmbientBackground(
+          forceLight: true,
+          child: Stack(
+            children: [
+              const _SlashDecoration(),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.screenH,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (canPop)
-                        GestureDetector(
-                          onTap: () => Navigator.of(context).pop(),
-                          behavior: HitTestBehavior.opaque,
-                          child: const Padding(
-                            padding: EdgeInsets.only(right: 16, top: 4, bottom: 4),
-                            child: Icon(Icons.arrow_back_ios_new_rounded,
-                                size: 22, color: AppColors.onbTextDark),
+                      const SizedBox(height: 1),
+                      Row(
+                        children: [
+                          if (canPop)
+                            Semantics(
+                              button: true,
+                              label: 'Back',
+                              child: GestureDetector(
+                                onTap: () => Navigator.of(context).pop(),
+                                behavior: HitTestBehavior.opaque,
+                                // 44x44 hit area; the glyph stays left-aligned
+                                // with the heading below.
+                                child: const SizedBox(
+                                  width: 44,
+                                  height: 44,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Icon(
+                                      Icons.arrow_back_ios_new_rounded,
+                                      size: 22,
+                                      color: AppColors.onbTextDark,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            const SizedBox(width: 8),
+                          Expanded(
+                            child: _SegmentedProgress(value: step / totalSteps),
                           ),
-                        )
-                      else
-                        const SizedBox(width: 8),
-                      Expanded(child: _SegmentedProgress(value: step / totalSteps)),
-                      const SizedBox(width: 8),
+                          const SizedBox(width: 8),
+                        ],
+                      ),
+                      const SizedBox(height: 19),
+                      _Heading(
+                        title: title,
+                        highlight: highlight,
+                        highlightColor: highlightColor ?? AppColors.onbPrimary,
+                      ),
+                      if (subtitle != null && !compact) ...[
+                        const SizedBox(height: 18),
+                        RobotTip(text: subtitle!),
+                      ],
+                      const SizedBox(height: 22),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          physics: const BouncingScrollPhysics(),
+                          child: centerContent ? Center(child: child) : child,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      PrimaryButton(
+                        label: buttonLabel,
+                        dark: true,
+                        enabled: canProceed,
+                      busy: busy,
+                        onPressed: canProceed ? onNext : null,
+                      ),
+                      const SizedBox(height: 16),
                     ],
                   ),
-                  const SizedBox(height: 26),
-                  _Heading(
-                    title: title,
-                    highlight: highlight,
-                    highlightColor: highlightColor ?? AppColors.onbPrimary,
-                  ),
-                  if (subtitle != null) ...[
-                    const SizedBox(height: 18),
-                    RobotTip(text: subtitle!),
-                  ],
-                  const SizedBox(height: 22),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      physics: const BouncingScrollPhysics(),
-                      child: centerContent
-                          ? Center(child: child)
-                          : child,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  PrimaryButton(
-                    label: buttonLabel,
-                    dark: true,
-                    enabled: canProceed,
-                    onPressed: canProceed ? onNext : null,
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
         ),
       ),
     );
@@ -128,8 +158,11 @@ class _Heading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = AppTextStyles.display
-        .copyWith(fontSize: 30, color: AppColors.onbTextDark, height: 1.18);
+    final base = AppTextStyles.display.copyWith(
+      fontSize: 30,
+      color: AppColors.onbTextDark,
+      height: 1.18,
+    );
     if (highlight == null || !title.contains(highlight!)) {
       return Text(title, style: base);
     }
@@ -139,8 +172,12 @@ class _Heading extends StatelessWidget {
         style: base,
         children: [
           TextSpan(text: parts[0]),
-          TextSpan(text: highlight, style: base.copyWith(color: highlightColor)),
-          if (parts.length > 1) TextSpan(text: parts.sublist(1).join(highlight!)),
+          TextSpan(
+            text: highlight,
+            style: base.copyWith(color: highlightColor),
+          ),
+          if (parts.length > 1)
+            TextSpan(text: parts.sublist(1).join(highlight!)),
         ],
       ),
     );
@@ -171,8 +208,9 @@ class _SegmentedProgress extends StatelessWidget {
                   value: v,
                   minHeight: 5,
                   backgroundColor: AppColors.onbTrack,
-                  valueColor:
-                      const AlwaysStoppedAnimation(AppColors.onbPrimary),
+                  valueColor: const AlwaysStoppedAnimation(
+                    AppColors.onbPrimary,
+                  ),
                 ),
               ),
             ),

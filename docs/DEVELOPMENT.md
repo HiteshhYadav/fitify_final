@@ -30,7 +30,8 @@ changes.
 | `test/plan_completion_test.dart` | Completing today's workout marks the day done and advances the active day; a second workout on the same date still advances; completion persists across a provider reload (simulated app restart) |
 | `test/multi_user_test.dart` | Two accounts on one device keep separate profiles and progress; a failed profile read never wipes saved progress; sign-out survives a Google sign-out error; the coach keeps its personal context through sign-in |
 | `test/server_assistant_test.dart` | The coach sends the question and brief to the server, and falls back to offline replies when it can't answer |
-| `test/score_color_test.dart` | Overall score colours (60+ green, below orange) and ROM thresholds |
+| `test/emg_session_test.dart` | An EMG session report parses and survives the Firestore round-trip; live poll states parse; rep spread and early-vs-late effort are computed from the contraction peaks; the rule-based highlights show at most 3 items with real numbers only; hold sessions report time held; zone thresholds match the server; all 8 exercises have calibration cues |
+| `test/score_color_test.dart` | The shared helper in `lib/core/theme/score_colors.dart`: overall score colours (60+ green, below orange) and ROM thresholds |
 | `test/user_data_persistence_test.dart` | `AnalysisReport` (metrics + overlay video reference) and `ChatMessage` survive a JSON round-trip; completing a workout writes progress and exercise-level history exactly once |
 | `test/widget_test.dart` | **Skipped on purpose.** Pumping the real app root needs Firebase, which is not initialised in the plain test VM. Re-enable with Firebase test mocks, never by weakening the auth flow |
 
@@ -141,15 +142,39 @@ matches what you see, and `overlay_url` plays.
 
 ## Demo checklist
 
-1. The server has the Groq key if you want the online coach (`assets/.env` on a
-   laptop).
-2. Firestore rules are deployed.
-3. Analysis server running, `/health` returns `ok`.
-4. Phone and laptop on a network you control (hotspot or travel router), and
-   `kAnalysisServer` points at the right address for the device.
-5. A test account that has finished onboarding, plus a fresh account to show
+Pick one server, then check the rest.
+
+**Hosted server and release APK (no laptop needed)**
+
+1. The EC2 machine is running and `curl https://<address>/health` returns `ok`
+   (see [DEPLOYMENT.md](DEPLOYMENT.md)). `deploy/.env` has the Groq key and the
+   device key.
+2. The APK was built with `--dart-define=FITIFY_SERVER=https://<address>` and
+   installed on the phone, which has internet.
+3. The sensor's `config.h` has `FITIFY_SERVER_URL` and the same
+   `FITIFY_DEVICE_KEY` as the server, and the hotspot is 2.4 GHz.
+
+**Laptop server**
+
+1. `assets/.env` has the Groq key if you want the online coach.
+2. Analysis server running, `/health` returns `ok`.
+3. Phone and laptop on a network you control (hotspot or travel router), and
+   the app built with `--dart-define=FITIFY_SERVER=http://<laptop-ip>:8000` for a
+   real phone (the default address only works for a simulator, emulator, web or
+   desktop). The laptop firewall allows TCP 8000 and does not block UDP 47800 (the sensor discovery beacon).
+
+**Both**
+
+1. Firestore rules are deployed.
+2. A test account that has finished onboarding, plus a fresh account to show
    onboarding.
-6. A short, well-lit clip of a supported exercise, full body in frame.
+3. A short, well-lit clip of a supported exercise, full body in frame.
+4. **EMG sensor:** the electrodes are on clean skin, the sensor is on a power
+   bank (never plugged into a mains-powered laptop while worn), and the blue LED
+   has blinked its 3 s calibration while you stayed relaxed. In the app,
+   Analyze > Muscle Monitoring shows the sensor as connected before you start a
+   session. Rehearse one full session (5 s relax, 5 s squeeze as hard as you
+   can, 3 s get ready, then record).
 
 ## Git on a Mac after an Xcode update
 

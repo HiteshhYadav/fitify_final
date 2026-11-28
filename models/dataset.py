@@ -1,5 +1,5 @@
 """
-Fitify ML — Dataset & Normalization
+Fitify ML - Dataset & Normalization
 Loads extracted landmarks, applies size/position-invariant normalization,
 builds per-frame feature vectors, and provides a seeded stratified split.
 

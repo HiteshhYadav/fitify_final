@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/theme/score_colors.dart';
 import '../../../core/widgets/glass.dart';
 import '../../../data/models/analysis.dart';
 import '../providers/analysis_provider.dart';
@@ -22,7 +23,7 @@ class AnalyzeTab extends StatefulWidget {
 
 class _AnalyzeTabState extends State<AnalyzeTab> {
   String? _fileName;
-  String? _videoPath; // real file path — sent to the analysis backend later
+  String? _videoPath; // real file path, sent to the analysis backend later
 
   void _setPicked(String? path) {
     if (path == null) return;
@@ -32,11 +33,11 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
     });
   }
 
-  Future<void> _showUploadOptions() async {
+  Future<void> _showUploadOptions({String? hint}) async {
     final choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (_) => const _UploadSheet(),
+      builder: (_) => _UploadSheet(hint: hint),
     );
     if (choice == null || !mounted) return;
     try {
@@ -53,10 +54,11 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
           final res = await FilePicker.pickFiles(type: FileType.video);
           _setPicked(res?.files.single.path);
       }
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Could not open: $e'),
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text("Couldn't open that. Check that Fitify can use your "
+            'photos and camera in Settings, then try again.'),
         behavior: SnackBarBehavior.floating,
       ));
     }
@@ -64,17 +66,25 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
 
   Future<void> _runAnalysis() async {
     final provider = context.read<AnalysisProvider>();
-    showDialog<void>(
+    final navigator = Navigator.of(context);
+    // Keep a handle on this exact route so closing it can never pop anything
+    // else, and block Android back while the analysis runs.
+    final processing = DialogRoute<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _ProcessingDialog(stage: provider.stage),
+      themes: InheritedTheme.capture(from: context, to: navigator.context),
+      builder: (_) => PopScope(
+        canPop: false,
+        child: _ProcessingDialog(stage: provider.stage),
+      ),
     );
+    navigator.push(processing);
     final report = await provider.submit(
       fileName: _fileName ?? 'clip.mp4',
       videoPath: _videoPath,
     );
+    if (processing.isActive) navigator.removeRoute(processing);
     if (!mounted) return;
-    Navigator.of(context).pop(); // dismiss processing
 
     if (report == null) {
       // No fake numbers: tell the user what happened and how to fix it.
@@ -95,8 +105,8 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
           ),
           content: Text(
             provider.failure ??
-                'Could not reach the analysis server. Check your connection '
-                    'and try again.',
+                "Can't reach the Fitify analysis server. Make sure it is "
+                    'running, then try again.',
             style: AppTextStyles.body.copyWith(fontSize: 14),
           ),
           actions: [
@@ -122,7 +132,7 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.read<AnalysisProvider>();
+    final provider = context.watch<AnalysisProvider>();
     final history = provider.reports;
 
     return SafeArea(
@@ -137,7 +147,7 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
                   AppTextStyles.body.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 18),
 
-          // ── Upload + Analyze (primary action, top) ───────────────────────
+          // Upload + Analyze (primary action, top)
           GestureDetector(
             onTap: _showUploadOptions,
             child: DottedUploadBox(hasVideo: _videoPath != null),
@@ -156,7 +166,7 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
           ),
           const SizedBox(height: 26),
 
-          // ── Supported exercises (compact horizontal strip) ───────────────
+          // Supported exercises (compact horizontal strip)
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
@@ -168,7 +178,14 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
             ],
           ),
           const SizedBox(height: 12),
-          _ExerciseStrip(onTap: (_) => _showUploadOptions()),
+          // The model detects the exercise itself, so a tap does not "select"
+          // one: it opens the picker and says so plainly.
+          _ExerciseStrip(
+            onTap: (ex) => _showUploadOptions(
+              hint: 'Fitify detects the exercise from your clip, so just '
+                  'upload your ${ex.label.toLowerCase()} set.',
+            ),
+          ),
           const SizedBox(height: 26),
 
           // EMG muscle monitoring (live sensor sessions).
@@ -193,21 +210,27 @@ class _AnalyzeTabState extends State<AnalyzeTab> {
           ),
           const SizedBox(height: 12),
           if (history.isEmpty)
-            Text('No analyses yet.',
+            Text('No analyses yet. Upload your first clip above.',
                 style: AppTextStyles.body
                     .copyWith(color: AppColors.textTertiary))
           else
-            for (final r in history) _HistoryRow(report: r),
+            for (final r in history)
+              _HistoryRow(
+                report: r,
+                personalBest: r.status != AnalysisStatus.processing &&
+                    provider.isPersonalBest(r),
+              ),
         ],
       ),
     );
   }
 }
 
-// Exercise dropdown removed — ML auto-classifies the exercise from the video.
+// Exercise dropdown removed: ML auto-classifies the exercise from the video.
 
 class _UploadSheet extends StatelessWidget {
-  const _UploadSheet();
+  const _UploadSheet({this.hint});
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +262,16 @@ class _UploadSheet extends StatelessWidget {
                       style: AppTextStyles.title.copyWith(fontSize: 16)),
                 ),
               ),
+              if (hint != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(hint!,
+                        style: AppTextStyles.caption
+                            .copyWith(color: AppColors.textSecondary)),
+                  ),
+                ),
               const SizedBox(height: 8),
               _SheetOption(
                   icon: Icons.photo_library_rounded,
@@ -349,7 +382,7 @@ class DottedUploadBox extends StatelessWidget {
             ),
             const SizedBox(height: 3),
             Text(
-              hasVideo ? 'Ready to analyze — tap Analyze below' : 'MP4 · up to 60 seconds',
+              hasVideo ? 'Ready to analyze: tap Analyze below' : 'MP4 · up to 60 seconds',
               style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
             ),
           ],
@@ -360,7 +393,7 @@ class DottedUploadBox extends StatelessWidget {
 }
 
 /// Compact, horizontally-scrolling strip of the moves the model recognises.
-/// Replaces the old boxy grid — no awkward vertical gaps, Apple-Fitness feel.
+/// Replaces the old boxy grid: no awkward vertical gaps, Apple-Fitness feel.
 class _ExerciseStrip extends StatelessWidget {
   const _ExerciseStrip({required this.onTap});
   final void Function(AnalyzableExercise) onTap;
@@ -440,14 +473,13 @@ class _EmgTeaser extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 22, 18, 22),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-            colors: [Color(0xD96D28D9), Color(0xE64338CA)]),
+        gradient: AppColors.accentGradient,
         borderRadius: BorderRadius.circular(24),
         border:
             Border.all(color: Colors.white.withValues(alpha: 0.40), width: 1),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF6D28D9).withValues(alpha: 0.30),
+            color: AppColors.accent.withValues(alpha: 0.28),
             blurRadius: 24,
             offset: const Offset(0, 10),
           ),
@@ -488,8 +520,9 @@ class _EmgTeaser extends StatelessWidget {
 }
 
 class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({required this.report});
+  const _HistoryRow({required this.report, this.personalBest = false});
   final AnalysisReport report;
+  final bool personalBest;
 
   @override
   Widget build(BuildContext context) {
@@ -542,10 +575,21 @@ class _HistoryRow extends StatelessWidget {
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(strokeWidth: 2))
-            else
+            else ...[
+              if (personalBest) ...[
+                Tooltip(
+                  message: 'Personal best',
+                  child: Icon(Icons.emoji_events_rounded,
+                      size: 18,
+                      color: AppColors.accent,
+                      semanticLabel: 'Personal best'),
+                ),
+                const SizedBox(width: 8),
+              ],
               Text('${report.overallScore}',
                   style: AppTextStyles.statValue
-                      .copyWith(color: _scoreColor(report.overallScore))),
+                      .copyWith(color: scoreColor(report.overallScore))),
+            ],
           ],
           ),
         ),
@@ -595,10 +639,4 @@ class _ProcessingDialog extends StatelessWidget {
       ),
     );
   }
-}
-
-Color _scoreColor(int s) {
-  if (s >= 85) return AppColors.success;
-  if (s >= 70) return AppColors.warning;
-  return AppColors.danger;
 }

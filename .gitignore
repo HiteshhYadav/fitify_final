@@ -53,6 +53,7 @@ Screenshots/
 # Python / ML — local env + generated artifacts (heavy, regenerable)
 # (Shadow Trainer overlay videos + dashboards land in results/)
 .venv312/
+.venv312.*/
 .venv/
 __pycache__/
 results/

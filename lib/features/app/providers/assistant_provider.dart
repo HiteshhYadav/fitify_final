@@ -18,18 +18,23 @@ class AssistantProvider extends ChangeNotifier {
   final List<ChatMessage> _messages = [];
   bool _typing = false;
   String _context = '';
+  // Bumped on every reset (sign-out / user switch). A reply or restored
+  // thread that comes back after the bump belongs to the previous account
+  // and is dropped.
+  int _generation = 0;
 
   ChatMessage _greeting() => ChatMessage(
         role: ChatRole.assistant,
         text:
             "Hi! I'm your Fitify coach 💪 Ask me about workouts, nutrition, recovery "
-            "or goals — or upload a clip in Analyze for a form breakdown.",
+            "or goals, or upload a clip in Analyze for a form breakdown.",
         time: DateTime.now(),
       );
 
   /// Clear the conversation for a new user (sign-out / user switch). The
   /// personalization context is re-applied by the provider tree via [setContext].
   void reset() {
+    _generation++;
     _messages
       ..clear()
       ..add(_greeting());
@@ -45,8 +50,9 @@ class AssistantProvider extends ChangeNotifier {
     final context = _context;
     reset();
     _context = context;
+    final gen = _generation;
     final threads = await _firestore?.loadChatThreads() ?? const [];
-    if (threads.isEmpty) return;
+    if (gen != _generation || threads.isEmpty) return;
     final raw = (threads.first['messages'] as List?) ?? const [];
     final restored = <ChatMessage>[];
     for (final m in raw) {
@@ -84,7 +90,7 @@ class AssistantProvider extends ChangeNotifier {
         role: ChatRole.assistant,
         text:
             "Hey ${name.trim()} 👋 I'm your Fitify coach. Ask me anything about "
-            "your plan, training, food or recovery — or upload a clip in Analyze "
+            "your plan, training, food or recovery, or upload a clip in Analyze "
             "for a form check.",
         time: _messages[0].time,
       );
@@ -99,7 +105,11 @@ class AssistantProvider extends ChangeNotifier {
     _typing = true;
     notifyListeners();
 
+    final gen = _generation;
     final answer = await _repo.reply(trimmed, _messages, context: _context);
+    // Signed out or switched account while waiting: this reply belongs to
+    // the previous user, so it is neither shown nor saved.
+    if (gen != _generation) return;
     _messages.add(ChatMessage(
         role: ChatRole.assistant, text: answer, time: DateTime.now()));
     _typing = false;

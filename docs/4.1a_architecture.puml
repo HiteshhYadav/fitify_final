@@ -1,5 +1,5 @@
 @startuml Fitify_Architecture
-title Fitify — System Architecture (3-Tier)
+title Fitify: System Architecture (3-Tier)
 
 skinparam defaultFontName Helvetica
 skinparam defaultFontSize 12
@@ -27,7 +27,7 @@ skinparam package {
 ' ---------- TIER 1 ----------
 package "Flutter Client (Dart)" as client {
   rectangle "Presentation\n5-tab shell · onboarding\nscreens · glass widgets" as ui
-  rectangle "State — Provider\nOnboarding · Plan · Analysis\nAssistant · Theme · Units" as state
+  rectangle "State: Provider\nOnboarding · Plan · Analysis\nAssistant · Theme · Units" as state
   rectangle "Data Layer\nRepositories · Services · Models" as data
   ui -down-> state
   state -down-> data
@@ -41,7 +41,7 @@ package "External Services (Optional)" as cloud {
 }
 
 ' ---------- TIER 2 (below client) ----------
-package "Local ML Service — Python / Flask\nanalysis_server.py" as mlsvc {
+package "Local ML Service: Python / Flask\nanalysis_server.py" as mlsvc {
   rectangle "MediaPipe Pose\n33 landmarks" as pose
   rectangle "Normalise\n99-D x 32 frames" as norm
   rectangle "Bi-GRU ONNX Classifier\nfitify_pose_gru.onnx · 12 classes" as gru

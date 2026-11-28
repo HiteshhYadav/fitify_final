@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -25,13 +26,22 @@ class EmgScreen extends StatefulWidget {
   State<EmgScreen> createState() => _EmgScreenState();
 }
 
+const _axisFloor = 100.0; // counts: a relaxed muscle stays flat, not magnified
+const _liveSeconds = 4;
+
 class _EmgScreenState extends State<EmgScreen> {
   final _api = const EmgApi();
   Timer? _statusTimer;
   Timer? _signalTimer;
-  EmgSensorStatus? _status; // null until the first answer
-  List<double> _signal = const [];
+  EmgStatusCheck? _status; // null until the first answer
+  // The live line updates every 250 ms; only the chart listens to it, so the
+  // rest of the screen does not rebuild with it.
+  final _signal = ValueNotifier<List<double>>(const []);
   bool _fetchingSignal = false;
+  // The y-axis top (ADC counts). It only grows, in round steps, and shrinks
+  // only when the signal has been far smaller for a whole window, so the line
+  // does not rescale on every frame.
+  final _axisTop = ValueNotifier<double>(_axisFloor);
 
   @override
   void initState() {
@@ -42,7 +52,7 @@ class _EmgScreenState extends State<EmgScreen> {
       (_) => _refreshStatus(),
     );
     _signalTimer = Timer.periodic(
-      const Duration(milliseconds: 500),
+      const Duration(milliseconds: 250),
       (_) => _refreshSignal(),
     );
   }
@@ -51,25 +61,59 @@ class _EmgScreenState extends State<EmgScreen> {
   void dispose() {
     _statusTimer?.cancel();
     _signalTimer?.cancel();
+    _signal.dispose();
+    _axisTop.dispose();
     super.dispose();
   }
 
   Future<void> _refreshStatus() async {
     final s = await _api.status();
-    if (mounted) setState(() => _status = s);
+    if (!mounted || s.sameAs(_status)) return;
+    setState(() => _status = s);
+    if (!s.connected) {
+      _signal.value = const [];
+      _axisTop.value = _axisFloor;
+    }
   }
 
   Future<void> _refreshSignal() async {
     if (_fetchingSignal || !(_status?.connected ?? false)) return;
     _fetchingSignal = true;
-    final env = await _api.liveSignal();
+    final env = await _api.liveSignal(seconds: _liveSeconds.toDouble());
     _fetchingSignal = false;
-    if (mounted) setState(() => _signal = thinForDisplay(env, maxPoints: 90));
+    if (!mounted) return;
+    if (env.isNotEmpty) {
+      final want = niceCeil(env.reduce(math.max) * 1.15, floor: _axisFloor);
+      final top = _axisTop.value;
+      if (want > top || want < top / 2) _axisTop.value = want;
+    }
+    _signal.value = env;
   }
 
   void _openSetup([EmgExercise? exercise]) => Navigator.of(
     context,
   ).push(slideFadeRoute(EmgSetupScreen(initial: exercise)));
+
+  /// Exercise tiles only open setup when a session could actually start.
+  void _onExerciseTap(EmgExercise exercise) {
+    if (_status?.connected ?? false) {
+      _openSetup(exercise);
+      return;
+    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            _status?.link == EmgLink.serverUnreachable
+                ? "Can't reach the Fitify server yet. Sessions start once it "
+                      'is back.'
+                : 'Connect your sensor first, then pick an exercise.',
+          ),
+        ),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -107,13 +151,14 @@ class _EmgScreenState extends State<EmgScreen> {
                 _SensorHero(
                   status: _status,
                   signal: _signal,
+                  axisTop: _axisTop,
                   onStart: _openSetup,
                 ),
                 const SizedBox(height: 28),
                 if (sessions.isEmpty) ...[
                   const _HowItWorks(),
                   const SizedBox(height: 28),
-                  _ExerciseStrip(onTap: _openSetup),
+                  _ExerciseStrip(onTap: _onExerciseTap),
                 ] else ...[
                   _Progress(sessions: sessions),
                   const SizedBox(height: 28),
@@ -145,28 +190,38 @@ class _SensorHero extends StatelessWidget {
   const _SensorHero({
     required this.status,
     required this.signal,
+    required this.axisTop,
     required this.onStart,
   });
 
-  final EmgSensorStatus? status;
-  final List<double> signal;
+  final EmgStatusCheck? status;
+  final ValueListenable<List<double>> signal;
+  final ValueListenable<double> axisTop;
   final VoidCallback onStart;
 
   @override
   Widget build(BuildContext context) {
     final connected = status?.connected ?? false;
     final checking = status == null;
+    final unreachable = status?.link == EmgLink.serverUnreachable;
     final dot = checking
         ? AppColors.textTertiary
         : (connected ? AppColors.success : AppColors.warning);
     final title = checking
         ? 'Looking for your sensor'
-        : (connected ? 'Sensor connected' : 'Sensor offline');
-    // Raw counts: rest sits around 10-20, a flex in the hundreds. A floor on
-    // the scale keeps a relaxed muscle flat instead of magnifying noise.
-    final top = signal.isEmpty
-        ? 80.0
-        : math.max(80.0, signal.reduce(math.max) * 1.2);
+        : connected
+        ? 'Sensor connected'
+        : (unreachable ? 'Server offline' : 'Sensor offline');
+    final hint = checking
+        ? 'Checking the connection'
+        : unreachable
+        ? "Can't reach the Fitify server"
+        : 'Sensor not streaming: power it on and join the same Wi-Fi';
+    final whyDisabled = checking
+        ? 'Start unlocks once the sensor is found.'
+        : unreachable
+        ? 'Start unlocks once Fitify can reach its server.'
+        : 'Start unlocks once the sensor is streaming.';
 
     return GlassSurface(
       radius: 28,
@@ -191,52 +246,63 @@ class _SensorHero extends StatelessWidget {
           const SizedBox(height: 14),
           SizedBox(
             height: 72,
-            child: connected && signal.length > 1
-                ? Stack(
-                    children: [
-                      Positioned.fill(
-                        child: EmgLineChart(
-                          values: signal,
+            child: ValueListenableBuilder<List<double>>(
+              valueListenable: signal,
+              builder: (context, values, offline) {
+                if (!connected || values.length <= 1) return offline!;
+                // Envelope counts: rest sits around 10-20, a flex in the
+                // hundreds. The axis top is held steady by the screen (it
+                // only steps in round numbers), so the line never rescales
+                // under the user's hand.
+                return Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ValueListenableBuilder<double>(
+                        valueListenable: axisTop,
+                        builder: (context, top, _) => EmgLineChart(
+                          values: values,
                           minY: 0,
                           maxY: top,
                           height: 72,
                           liveDot: true,
+                          windowLength: _liveSeconds * kEmgLiveEnvHz,
                         ),
                       ),
-                      Text(
-                        'Live signal  ·  flex to test',
-                        style: AppTextStyles.caption.copyWith(
-                          fontSize: 11.5,
-                          color: AppColors.textTertiary,
-                        ),
-                      ),
-                    ],
-                  )
-                : Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          checking
-                              ? Icons.sensors_rounded
-                              : Icons.sensors_off_rounded,
-                          size: 18,
-                          color: AppColors.textTertiary,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            checking
-                                ? 'Checking the connection'
-                                : 'Power the sensor and join the laptop\'s Wi-Fi',
-                            style: AppTextStyles.caption.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
-                  ),
+                    Text(
+                      'Live signal  ·  flex to test',
+                      style: AppTextStyles.caption.copyWith(
+                        fontSize: 11.5,
+                        color: AppColors.textTertiary,
+                      ),
+                    ),
+                  ],
+                );
+              },
+              child: Center(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      checking
+                          ? Icons.sensors_rounded
+                          : Icons.sensors_off_rounded,
+                      size: 18,
+                      color: AppColors.textTertiary,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        hint,
+                        style: AppTextStyles.caption.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           const SizedBox(height: 16),
           PrimaryButton(
@@ -245,6 +311,19 @@ class _SensorHero extends StatelessWidget {
             enabled: connected,
             onPressed: onStart,
           ),
+          if (!connected) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: Text(
+                whyDisabled,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.caption.copyWith(
+                  fontSize: 12,
+                  color: AppColors.textTertiary,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -338,7 +417,8 @@ class _HowItWorks extends StatelessWidget {
   }
 }
 
-/// The 8 supported exercises; tapping one starts setup with it selected.
+/// The 8 supported exercises; tapping one starts setup with it selected
+/// (only while the sensor is connected).
 class _ExerciseStrip extends StatelessWidget {
   const _ExerciseStrip({required this.onTap});
   final ValueChanged<EmgExercise> onTap;
